@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Service
+MimeType=inode/directory;
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-Priority=TopLevel
+Actions=novo-terminal;nova-aba;
+X-KDE-AuthorizeAction=shell_access
+Icon=utilities-terminal
+
+[Desktop Action novo-terminal]
+Name=Novo Terminal na Pasta
+Name[en]=New Terminal at Folder
+Icon=utilities-terminal
+Exec=macbook-terminal --workdir %f
+
+[Desktop Action nova-aba]
+Name=Nova Aba de Terminal na Pasta
+Name[en]=New Terminal Tab at Folder
+Icon=utilities-terminal
+Exec=macbook-terminal --aba --workdir %f

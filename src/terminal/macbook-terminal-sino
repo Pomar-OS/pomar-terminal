@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Sino do Terminal (o "beep", \a): toca o som de alerta escolhido em Ajustes ▸ Som, como o Terminal do Mac.
+# Usa o comum/som.py dos apps (respeita volume e escolha); sem ele, o som "bell" do tema do freedesktop.
+python3 -c 'import som, sys; sys.exit(0 if som.tocar("bell-terminal", espera=True) else 1)' 2>/dev/null && exit 0
+for f in /usr/share/sounds/freedesktop/stereo/bell.oga /usr/share/sounds/freedesktop/stereo/dialog-warning.oga; do
+  [ -f "$f" ] || continue
+  command -v pw-play >/dev/null && exec pw-play --media-role=Event "$f"
+  command -v paplay >/dev/null && exec paplay "$f"
+done
+exit 0

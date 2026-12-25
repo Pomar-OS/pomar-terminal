@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=Terminal
+Name[en]=Terminal
+GenericName=Terminal
+Comment=Use a linha de comando, como no Terminal do Mac
+Exec=macbook-terminal
+TryExec=macbook-terminal
+Icon=utilities-terminal
+Terminal=false
+Categories=System;TerminalEmulator;Qt;
+Keywords=terminal;shell;bash;console;linha de comando;prompt;command line;
+StartupNotify=true
+StartupWMClass=macbook-terminal
+X-KDE-AuthorizeAction=shell_access
+Actions=nova-janela;nova-aba;
+
+[Desktop Action nova-janela]
+Name=Nova Janela
+Name[en]=New Window
+Exec=macbook-terminal
+
+[Desktop Action nova-aba]
+Name=Nova Aba
+Name[en]=New Tab
+Exec=macbook-terminal --aba

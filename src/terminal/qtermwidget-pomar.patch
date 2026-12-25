@@ -1,0 +1,219 @@
+diff --git a/lib/Filter.cpp b/lib/Filter.cpp
+index f219292..7d410cd 100644
+--- a/lib/Filter.cpp
++++ b/lib/Filter.cpp
+@@ -512,13 +512,13 @@ QList<QAction*> UrlFilter::HotSpot::actions()
+ 
+     if ( kind == StandardUrl )
+     {
+-        openAction->setText(QObject::tr("Open Link"));
+-        copyAction->setText(QObject::tr("Copy Link Address"));
++        openAction->setText(QStringLiteral("Abrir Link"));
++        copyAction->setText(QStringLiteral("Copiar Endereço do Link"));
+     }
+     else if ( kind == Email )
+     {
+-        openAction->setText(QObject::tr("Send Email To..."));
+-        copyAction->setText(QObject::tr("Copy Email Address"));
++        openAction->setText(QStringLiteral("Enviar E-mail Para…"));
++        copyAction->setText(QStringLiteral("Copiar Endereço de E-mail"));
+     }
+ 
+     // object names are set here so that the hotspot performs the
+diff --git a/lib/Session.cpp b/lib/Session.cpp
+index a40f998..fb392af 100644
+--- a/lib/Session.cpp
++++ b/lib/Session.cpp
+@@ -589,6 +589,8 @@ QString Session::profileKey() const
+ 
+ void Session::done(int exitCode, QProcess::ExitStatus exitStatus)
+ {
++    // Pomar: o código de saída fica guardado ("Fechar se o shell saiu sem erros")
++    _exitCode = exitStatus == QProcess::NormalExit ? exitCode : -1;
+     if (!_autoClose) {
+         _userTitle = QString::fromLatin1("This session is done. Finished");
+         emit titleChanged();
+@@ -611,8 +613,8 @@ void Session::done(int exitCode, QProcess::ExitStatus exitStatus)
+ 
+     if ( !_wantedClose && exitStatus != QProcess::NormalExit )
+         message = tr("Session '%1' exited unexpectedly.").arg(_nameTitle);
+-    else
+-        emit finished();
++    // Pomar: avisa também quando o shell cai (antes a aba ficava parada)
++    emit finished();
+ 
+ }
+ 
+diff --git a/lib/Session.h b/lib/Session.h
+index e8b9561..7256a7a 100644
+--- a/lib/Session.h
++++ b/lib/Session.h
+@@ -323,6 +323,9 @@ public:
+      */
+     int processId() const;
+ 
++    /** Pomar: código de saída do shell (-1 se caiu; 0 enquanto roda). */
++    int exitCode() const { return _exitCode; }
++
+     /**
+      * Returns the process id of the terminal's foreground process.
+      * This is initially the same as processId() but can change
+@@ -527,6 +530,7 @@ private:
+     bool           _notifiedActivity;
+     bool           _masterMode;
+     bool           _autoClose;
++    int            _exitCode = 0;
+     bool           _wantedClose;
+     QTimer    *    _monitorTimer;
+ 
+diff --git a/lib/TerminalDisplay.cpp b/lib/TerminalDisplay.cpp
+index 2fb3089..393360a 100644
+--- a/lib/TerminalDisplay.cpp
++++ b/lib/TerminalDisplay.cpp
+@@ -1272,21 +1272,28 @@ void TerminalDisplay::showResizeNotification()
+      }
+      if (!_resizeWidget)
+      {
+-         const QString label = tr("Size: XXX x XXX");
++         // Pomar: o tamanho em colunas × linhas no meio da janela, numa etiqueta arredondada (Terminal do Mac)
++         const QString label = QStringLiteral("000 × 000");
+         _resizeWidget = new QLabel(label, this);
+-        _resizeWidget->setMinimumWidth(_resizeWidget->fontMetrics().horizontalAdvance(label));
+-        _resizeWidget->setMinimumHeight(_resizeWidget->sizeHint().height());
++        QFont f = QApplication::font();
++        f.setPointSizeF(f.pointSizeF() * 1.5);
++        f.setBold(true);
++        _resizeWidget->setFont(f);
++        _resizeWidget->setMinimumWidth(_resizeWidget->fontMetrics().horizontalAdvance(label) + 36);
++        _resizeWidget->setMinimumHeight(_resizeWidget->fontMetrics().height() + 18);
+         _resizeWidget->setAlignment(Qt::AlignCenter);
++        _resizeWidget->setAttribute(Qt::WA_TransparentForMouseEvents);
+ 
+-        _resizeWidget->setStyleSheet(QLatin1String("background-color:palette(window);border-style:solid;border-width:1px;border-color:palette(dark)"));
++        _resizeWidget->setStyleSheet(QLatin1String("QLabel{background-color:rgba(40,40,40,200);color:white;border-radius:10px;}"));
+ 
+         _resizeTimer = new QTimer(this);
+         _resizeTimer->setSingleShot(true);
+         connect(_resizeTimer, SIGNAL(timeout()), _resizeWidget, SLOT(hide()));
+      }
+-     _resizeWidget->setText(tr("Size: %1 x %2").arg(_columns).arg(_lines));
++     _resizeWidget->setText(QStringLiteral("%1 × %2").arg(_columns).arg(_lines));
++     _resizeWidget->adjustSize();
+      _resizeWidget->move((width()-_resizeWidget->width())/2,
+-                         (height()-_resizeWidget->height())/2+20);
++                         (height()-_resizeWidget->height())/2);
+      _resizeWidget->show();
+      _resizeTimer->start(1000);
+   }
+@@ -1445,7 +1452,9 @@ void TerminalDisplay::paintEvent( QPaintEvent* pe )
+   const QRegion regToDraw = pe->region() & cr;
+   for (auto rect = regToDraw.begin(); rect != regToDraw.end(); rect++)
+   {
+-    drawBackground(paint,*rect,palette().window().color(),
++    // Pomar: a cor do esquema, não a da paleta: ao trocar claro/escuro o estilo (Kvantum) refaz a paleta da
++    // janela e a margem em volta do texto ficava com a cor antiga
++    drawBackground(paint,*rect,_colorTable[DEFAULT_BACK_COLOR].color,
+                    true /* use opacity setting */);
+     drawContents(paint, *rect);
+   }
+@@ -3203,12 +3212,16 @@ void TerminalDisplay::dropEvent(QDropEvent* event)
+         else
+             urlText = url.toString();
+ 
+-        // in future it may be useful to be able to insert file names with drag-and-drop
+-        // without quoting them (this only affects paths with spaces in)
+-        //urlText = KShell::quoteArg(urlText);
+-
+-        QChar q(QLatin1Char('\''));
+-        dropText += q + QString(urlText).replace(q, QLatin1String("'\\''")) + q;
++        // Pomar: como no Terminal do Mac, o caminho entra com barra invertida antes dos caracteres especiais
++        // (Meu\ Arquivo.txt), sem aspas, e só quando é preciso
++        static const QString especiais = QStringLiteral(" !\"#$&'()*,;<>?[\\]^`{|}~");
++        QString escapado;
++        for (const QChar c : qAsConst(urlText)) {
++            if (especiais.contains(c))
++                escapado += QLatin1Char('\\');
++            escapado += c;
++        }
++        dropText += escapado;
+         dropText += QLatin1Char(' ');
+     }
+   }
+diff --git a/lib/qtermwidget.cpp b/lib/qtermwidget.cpp
+index 07a0303..1beda98 100644
+--- a/lib/qtermwidget.cpp
++++ b/lib/qtermwidget.cpp
+@@ -552,6 +552,38 @@ void QTermWidget::resizeEvent(QResizeEvent*)
+ }
+ 
+ 
++void QTermWidget::selectAll()
++{
++    ScreenWindow* sw = m_impl->m_terminalDisplay->screenWindow();
++    Screen* sc = sw->screen();
++    const int total = sc->getHistLines() + sc->getLines();
++    // as coordenadas da seleção são relativas à primeira linha visível
++    sw->setSelectionStart(0, -sw->currentLine(), false);
++    sw->setSelectionEnd(sc->getColumns(), total - 1 - sw->currentLine());
++    m_impl->m_terminalDisplay->update();
++}
++
++void QTermWidget::clearHistory()
++{
++    m_impl->m_session->clearHistory();
++}
++
++void QTermWidget::showMessage(const QString &text)
++{
++    const QByteArray b = text.toUtf8();
++    m_impl->m_session->emulation()->receiveData(b.constData(), b.size());
++}
++
++int QTermWidget::exitCode() const
++{
++    return m_impl->m_session ? m_impl->m_session->exitCode() : 0;
++}
++
++bool QTermWidget::searchBarVisible() const
++{
++    return m_searchBar->isVisible();
++}
++
+ void QTermWidget::sessionFinished()
+ {
+     emit finished();
+diff --git a/lib/qtermwidget.h b/lib/qtermwidget.h
+index d7532fc..0243d2a 100644
+--- a/lib/qtermwidget.h
++++ b/lib/qtermwidget.h
+@@ -320,6 +320,21 @@ public slots:
+     void toggleShowSearchBar();
+ 
+     void saveHistory(QIODevice *device);
++
++    // Pomar: buscar a próxima e a anterior pelo menu (⌘G, ⇧⌘G), selecionar tudo (⌘A),
++    // limpar só o histórico (⌘K com o shell no prompt) e escrever um aviso na tela ("[Processo concluído]")
++    void findNext();
++    void findPrevious();
++    void selectAll();
++    void clearHistory();
++    void showMessage(const QString &text);
++
++public:
++    /** Pomar: código de saída do shell que terminou (-1 se caiu). */
++    int exitCode() const;
++    /** Pomar: a barra de busca está aberta. */
++    bool searchBarVisible() const;
++
+ protected:
+     void resizeEvent(QResizeEvent *) override;
+ 
+@@ -329,8 +344,6 @@ protected slots:
+ 
+ private slots:
+     void find();
+-    void findNext();
+-    void findPrevious();
+     void matchFound(int startColumn, int startLine, int endColumn, int endLine);
+     void noMatchFound();
+     /**

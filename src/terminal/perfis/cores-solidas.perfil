@@ -1,0 +1,15 @@
+# Perfil do Terminal do Pomar OS (como o perfil de mesmo nome do Terminal do Mac)
+[Perfil]
+Nome=Cores Sólidas
+Ordem=10
+Esquema=cores-solidas
+Fonte=DejaVu Sans Mono
+Tamanho=10
+Cursor=sublinhado
+Piscar=false
+Colunas=80
+Linhas=24
+AoSair=fechar-se-ok
+Opacidade=100
+NegritoBrilhante=true
+Sino=true

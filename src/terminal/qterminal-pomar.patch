@@ -1,0 +1,2735 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index e0ca025..3e2f0cb 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -83,6 +83,7 @@ set(QTERM_SRC
+     src/dbusaddressable.cpp
+     src/tab-switcher.cpp
+     src/qterminalutils.cpp
++    src/pomar.cpp
+ )
+ 
+ set(QTERM_MOC_SRC
+@@ -96,6 +97,7 @@ set(QTERM_MOC_SRC
+     src/bookmarkswidget.h
+     src/fontdialog.h
+     src/tab-switcher.h
++    src/pomar.h
+ )
+ 
+ if (Qt5DBus_FOUND)
+@@ -130,8 +132,15 @@ set(QTERM_UI_SRC
+ 
+ set(QTERM_RCC_SRC
+     src/icons.qrc
++    src/pomar.qrc
+ )
+ 
++# Pomar: perfis e esquemas de cores do sistema (macbook-terminal/perfis, macbook-terminal/color-schemes)
++if(NOT POMAR_DADOS_DIR)
++    set(POMAR_DADOS_DIR "/usr/local/share/macbook-terminal")
++endif()
++add_definitions(-DPOMAR_DADOS_DIR=\"${POMAR_DADOS_DIR}\")
++
+ qt5_wrap_ui( QTERM_UI ${QTERM_UI_SRC} )
+ qt5_wrap_cpp( QTERM_MOC ${QTERM_MOC_SRC} )
+ qt5_add_resources( QTERM_RCC ${QTERM_RCC_SRC} )
+diff --git a/src/config.h b/src/config.h
+index 0e7f70f..c52799f 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -67,6 +67,16 @@
+ 
+ #define HANDLE_HISTORY "Handle history"
+ 
++/* Pomar: ações do Terminal do Mac */
++#define CLOSE_WINDOW "Close Window"
++#define SELECT_ALL "Select All"
++#define FIND_NEXT "Find Next"
++#define FIND_PREVIOUS "Find Previous"
++#define EXPORT_TEXT "Export Text"
++#define SPLIT_PANE "Split Pane"
++#define ABOUT "About"
++#define HELP "Help"
++
+ /* Some defaults for QTerminal application */
+ 
+ #define DEFAULT_WIDTH                  800
+@@ -75,54 +85,59 @@
+ // Qt does not support fontconfig on macOS, so we need to use a "real" font name.
+ #define DEFAULT_FONT                   "Menlo"
+ #else
+-#define DEFAULT_FONT                   "Monospace"
++#define DEFAULT_FONT                   "DejaVu Sans Mono"
+ #endif
+ 
+ // ACTIONS
+-#define CLEAR_TERMINAL_SHORTCUT        "Ctrl+Shift+X"
+-
+-#define TAB_PREV_HISTORY_SHORTCUT  "Ctrl+Tab"
+-#define TAB_NEXT_HISTORY_SHORTCUT  "Ctrl+Shift+Tab"
+-#define TAB_PREV_SHORTCUT	       "Ctrl+PgUp"
+-#define TAB_NEXT_SHORTCUT	       "Ctrl+PgDown"
+-#define SUB_BOTTOM_SHORTCUT	       "Alt+Down"
+-#define SUB_TOP_SHORTCUT	       "Alt+Up"
+-#define SUB_LEFT_SHORTCUT	       "Alt+Left"
+-#define SUB_RIGHT_SHORTCUT	       "Alt+Right"
+-
+-#ifdef Q_OS_MACOS
+-// It's tricky - Ctrl is "command" key on mac's keyboards
+-#define COPY_SELECTION_SHORTCUT      "Ctrl+C"
+-#define PASTE_CLIPBOARD_SHORTCUT      "Ctrl+V"
+-#define PASTE_SELECTION_SHORTCUT      "Shift+Ins"
+-#define FIND_SHORTCUT                "Ctrl+F"
+-#define NEW_WINDOW_SHORTCUT          "Ctrl+N"
+-#define ADD_TAB_SHORTCUT               "Ctrl+T"
+-#define CLOSE_TAB_SHORTCUT             "Ctrl+W"
+-#define TOGGLE_MENU_SHORTCUT            "Ctrl+M"
+-#define TOGGLE_BOOKMARKS_SHORTCUT       "Ctrl+B"
+-#else
+-#define COPY_SELECTION_SHORTCUT      "Ctrl+Shift+C"
+-#define PASTE_CLIPBOARD_SHORTCUT      "Ctrl+Shift+V"
+-#define PASTE_SELECTION_SHORTCUT      "Shift+Ins"
++// Pomar: o keyd entrega o Cmd como Ctrl. Com o Terminal em foco, o keyd-application-mapper (app.conf, seção
++// [macbook-terminal]) troca os atalhos de Cmd pelas teclas abaixo (Ctrl+Shift+…), e o Control físico continua
++// indo para o shell (⌃C, ⌃W, ⌃K, ⌃R…). ⌘C e ⌘V chegam como Ctrl+Insert e Shift+Insert (keyd.conf).
++//   ⌘N ⌘T ⌘W ⇧⌘W   nova janela, nova aba, fechar aba, fechar janela
++//   ⌘D ⇧⌘D        dividir painel, fechar painel dividido
++//   ⌘K ⌘F ⌘G ⇧⌘G   limpar até o início, buscar, próxima, anterior
++//   ⌘A ⌘S         selecionar tudo, exportar texto
++//   ⌘1…⌘9 ⇧⌘[ ⇧⌘]  ir para a aba, aba anterior, próxima aba
++//   ⌘+ ⌘− ⌘0 ⌘,   (chegam como Ctrl e não precisam do mapeador: o shell não usa essas teclas)
++#define CLEAR_TERMINAL_SHORTCUT        "Ctrl+Shift+K"
++
++#define TAB_PREV_HISTORY_SHORTCUT  ""
++#define TAB_NEXT_HISTORY_SHORTCUT  ""
++#define TAB_PREV_SHORTCUT	       "Ctrl+PgUp|Ctrl+Shift+Tab"
++#define TAB_NEXT_SHORTCUT	       "Ctrl+PgDown|Ctrl+Tab"
++#define SUB_BOTTOM_SHORTCUT	       ""
++#define SUB_TOP_SHORTCUT	       ""
++#define SUB_LEFT_SHORTCUT	       ""
++#define SUB_RIGHT_SHORTCUT	       ""
++
++#define COPY_SELECTION_SHORTCUT      "Ctrl+Ins|Ctrl+Shift+C"
++#define PASTE_CLIPBOARD_SHORTCUT      "Shift+Ins|Ctrl+Shift+V"
++#define PASTE_SELECTION_SHORTCUT      ""
+ #define FIND_SHORTCUT                 "Ctrl+Shift+F"
+ #define NEW_WINDOW_SHORTCUT           "Ctrl+Shift+N"
+ #define ADD_TAB_SHORTCUT               "Ctrl+Shift+T"
+ #define CLOSE_TAB_SHORTCUT             "Ctrl+Shift+W"
+-#define TOGGLE_MENU_SHORTCUT            "Ctrl+Shift+M"
+-#define TOGGLE_BOOKMARKS_SHORTCUT       "Ctrl+Shift+B"
+-#endif
+-
+-#define ZOOM_IN_SHORTCUT               "Ctrl++"
++#define TOGGLE_MENU_SHORTCUT            ""
++#define TOGGLE_BOOKMARKS_SHORTCUT       ""
++
++#define CLOSE_WINDOW_SHORTCUT          "Ctrl+Alt+Shift+W"
++#define SELECT_ALL_SHORTCUT            "Ctrl+Alt+Shift+A"
++#define FIND_NEXT_SHORTCUT             "Ctrl+Shift+G"
++#define FIND_PREVIOUS_SHORTCUT         "Ctrl+Alt+Shift+G"
++#define EXPORT_TEXT_SHORTCUT           "Ctrl+Shift+S"
++#define SPLIT_PANE_SHORTCUT            "Ctrl+Shift+D"
++#define SUB_COLLAPSE_SHORTCUT          "Ctrl+Alt+Shift+D"
++#define PREFERENCES_SHORTCUT           "Ctrl+,"
++
++#define ZOOM_IN_SHORTCUT               "Ctrl++|Ctrl+="
+ #define ZOOM_OUT_SHORTCUT              "Ctrl+-"
+ #define ZOOM_RESET_SHORTCUT              "Ctrl+0"
+ 
+-#define MOVE_LEFT_SHORTCUT             "Shift+Alt+Left|Ctrl+Shift+PgUp"
+-#define MOVE_RIGHT_SHORTCUT            "Shift+Alt+Right|Ctrl+Shift+PgDown"
++#define MOVE_LEFT_SHORTCUT             ""
++#define MOVE_RIGHT_SHORTCUT            ""
+ 
+-#define RENAME_SESSION_SHORTCUT        "Shift+Alt+S"
++#define RENAME_SESSION_SHORTCUT        ""
+ 
+-#define FULLSCREEN_SHORTCUT           "F11"
++#define FULLSCREEN_SHORTCUT           ""
+ 
+ // XON/XOFF features:
+ 
+diff --git a/src/forms/qterminal.ui b/src/forms/qterminal.ui
+index 2ecb45b..14d376d 100644
+--- a/src/forms/qterminal.ui
++++ b/src/forms/qterminal.ui
+@@ -11,7 +11,7 @@
+    </rect>
+   </property>
+   <property name="windowTitle">
+-   <string>MainWindow</string>
++   <string>Terminal</string>
+   </property>
+   <widget class="QWidget" name="centralwidget">
+    <layout class="QGridLayout">
+@@ -54,9 +54,14 @@
+      <height>26</height>
+     </rect>
+    </property>
++   <widget class="QMenu" name="menu_Terminal">
++    <property name="title">
++     <string>Terminal</string>
++    </property>
++   </widget>
+    <widget class="QMenu" name="menu_File">
+     <property name="title">
+-     <string>&amp;File</string>
++     <string>Shell</string>
+     </property>
+     <property name="Title" stdset="0">
+      <string/>
+@@ -64,30 +69,29 @@
+    </widget>
+    <widget class="QMenu" name="menu_Actions">
+     <property name="title">
+-     <string>&amp;Actions</string>
++     <string>Janela</string>
+     </property>
+    </widget>
+    <widget class="QMenu" name="menu_Help">
+     <property name="title">
+-     <string>&amp;Help</string>
++     <string>Ajuda</string>
+     </property>
+-    <addaction name="actAbout"/>
+-    <addaction name="actAboutQt"/>
+    </widget>
+    <widget class="QMenu" name="menu_Window">
+     <property name="title">
+-     <string>&amp;View</string>
++     <string>Visualizar</string>
+     </property>
+    </widget>
+    <widget class="QMenu" name="menu_Edit">
+     <property name="title">
+-     <string>&amp;Edit</string>
++     <string>Editar</string>
+     </property>
+    </widget>
++   <addaction name="menu_Terminal"/>
+    <addaction name="menu_File"/>
+-   <addaction name="menu_Actions"/>
+    <addaction name="menu_Edit"/>
+    <addaction name="menu_Window"/>
++   <addaction name="menu_Actions"/>
+    <addaction name="menu_Help"/>
+   </widget>
+   <action name="actAbout">
+diff --git a/src/main.cpp b/src/main.cpp
+index dee7254..e56fca8 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -35,18 +35,42 @@
+ #include "qterminalapp.h"
+ #include "qterminalutils.h"
+ #include "terminalconfig.h"
++#include "termwidget.h"
++#include "termwidgetholder.h"
++#include "pomar.h"
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QMenu>
++#include <QMenuBar>
++#include <QTimer>
+ 
+ #define out
+ 
+-const char* const short_options = "vhw:e:dp:";
++const char* const short_options = "vhw:e:dp:T:";
++
++// Pomar: --perfil (Básico, Pro…), --aba (aba nova na janela aberta), --separado (outro processo),
++// -T (título, ignorado: x-terminal-emulator), --pomar-info (testes: descreve a janela em JSON e sai)
++static QString g_perfil;
++static bool g_aba = false;
++static bool g_separado = false;
++static bool g_info = false;
+ 
+ const struct option long_options[] = {
+     {"version", 0, nullptr, 'v'},
+     {"help",    0, nullptr, 'h'},
+     {"workdir", 1, nullptr, 'w'},
++    {"working-directory", 1, nullptr, 'w'},
+     {"execute", 1, nullptr, 'e'},
+     {"drop",    0, nullptr, 'd'},
++    {"perfil",  1, nullptr, 'p'},
+     {"profile", 1, nullptr, 'p'},
++    {"title",   1, nullptr, 'T'},
++    {"aba",     0, nullptr, 'A'},
++    {"new-tab", 0, nullptr, 'A'},
++    {"separado", 0, nullptr, 'S'},
++    {"separate", 0, nullptr, 'S'},
++    {"pomar-info", 0, nullptr, 'I'},
+     {nullptr,   0, nullptr,  0}
+ };
+ 
+@@ -54,16 +78,16 @@ QTerminalApp * QTerminalApp::m_instance = nullptr;
+ 
+ [[ noreturn ]] void print_usage_and_exit(int code)
+ {
+-    printf("QTerminal %s\n", QTERMINAL_VERSION);
+-    puts("Usage: qterminal [OPTION]...\n");
+-    puts("  -d,  --drop               Start in \"dropdown mode\" (like Yakuake or Tilda)");
+-    puts("  -e,  --execute <command>  Execute command instead of shell");
+-    puts("  -h,  --help               Print this help");
+-    puts("  -p,  --profile <name>     Load profile from ~/.config/<name>.conf");
+-    puts("  -v,  --version            Prints application version and exits");
+-    puts("  -w,  --workdir <dir>      Start session with specified work directory");
+-    puts("\nHomepage: <https://github.com/lxqt/qterminal>");
+-    puts("Report bugs to <https://github.com/lxqt/qterminal/issues>");
++    printf("Terminal %s (Pomar OS, baseado no QTerminal)\n", QTERMINAL_VERSION);
++    puts("Uso: macbook-terminal [OPÇÃO]...\n");
++    puts("  -w,  --workdir <pasta>    Abre o shell nesta pasta");
++    puts("  -e,  --execute <comando>  Roda o comando no lugar do shell");
++    puts("  -p,  --perfil <id>        Perfil (basico, pro, homebrew, oceano…)");
++    puts("       --aba                Abre uma aba nova na janela do Terminal que já está aberta");
++    puts("       --separado           Abre outro processo do Terminal (não usa o que já está aberto)");
++    puts("  -h,  --help               Esta ajuda");
++    puts("  -v,  --version            Mostra a versão");
++    puts("\nBaseado no QTerminal (LXQt): <https://github.com/lxqt/qterminal>");
+     exit(code);
+ }
+ 
+@@ -101,7 +125,19 @@ void parse_args(int argc, char* argv[], QString& workdir, QStringList & shell_co
+                 dropMode = true;
+                 break;
+             case 'p':
+-                Properties::Instance(QString::fromLocal8Bit(optarg));
++                g_perfil = QString::fromLocal8Bit(optarg);
++                break;
++            case 'T':
++                break;
++            case 'A':
++                g_aba = true;
++                break;
++            case 'S':
++                g_separado = true;
++                break;
++            case 'I':
++                g_info = true;
++                g_separado = true;
+                 break;
+             case '?':
+                 print_usage_and_exit(1);
+@@ -130,23 +166,30 @@ int main(int argc, char *argv[])
+         qputenv("LANG", systemLocaleName.toLatin1());
+     }
+ 
+-    QApplication::setApplicationName(QStringLiteral("qterminal"));
+-    QApplication::setApplicationVersion(QStringLiteral(QTERMINAL_VERSION));
+-    QApplication::setOrganizationDomain(QStringLiteral("qterminal.org"));
+-    QApplication::setDesktopFileName(QLatin1String("qterminal.desktop"));
++    // Pomar: nome, classe da janela (WM_CLASS macbook-terminal, a seção do keyd app.conf), .desktop e
++    // configuração em ~/.config/macbook-terminal/macbook-terminal.ini
++    QApplication::setApplicationName(QStringLiteral("macbook-terminal"));
++    QApplication::setApplicationVersion(QStringLiteral(QTERMINAL_VERSION "-pomar"));
++    QApplication::setOrganizationName(QStringLiteral("macbook-terminal"));
++    QApplication::setDesktopFileName(QLatin1String("macbook-terminal"));
+     // Warning: do not change settings format. It can screw bookmarks later.
+     QSettings::setDefaultFormat(QSettings::IniFormat);
+ 
+     QTerminalApp *app = QTerminalApp::Instance(argc, argv);
+-    #ifdef HAVE_QDBUS
+-        app->registerOnDbus();
+-    #endif
+ 
+     QString workdir;
+     QStringList shell_command;
+     bool dropMode;
+     parse_args(argc, argv, workdir, shell_command, dropMode);
+ 
++    #ifdef HAVE_QDBUS
++        // Pomar: um Terminal só, como no Mac: outra chamada abre janela (ou aba, com --aba) no que já está aberto
++        if (!g_separado && !dropMode && app->usarInstanciaAberta(workdir.isEmpty() ? QDir::currentPath() : workdir,
++                                                                 shell_command, g_perfil, g_aba))
++            return 0;
++        app->registerOnDbus();
++    #endif
++
+     Properties::Instance()->migrate_settings();
+     Properties::Instance()->loadSettings();
+ 
+@@ -199,7 +242,89 @@ int main(int argc, char *argv[])
+     app->installTranslator(&translator);
+ 
+     TerminalConfig initConfig = TerminalConfig(workdir, shell_command);
+-    app->newWindow(dropMode, initConfig);
++    initConfig.setPerfil(g_perfil.isEmpty() ? Pomar::perfilInicial() : g_perfil);
++    MainWindow *primeira = app->newWindow(dropMode, initConfig);
++
++    // Pomar: Ajustes gravados, perfis editados ou claro/escuro trocado: os terminais abertos mudam na hora
++    QString assinatura = Pomar::assinatura(Properties::Instance()->settingsFile());
++    Pomar::Vigia::instancia()->vigiar(Properties::Instance()->settingsFile());
++    QObject::connect(Pomar::Vigia::instancia(), &Pomar::Vigia::mudou, app, [&assinatura] {
++        const QString nova = Pomar::assinatura(Properties::Instance()->settingsFile());
++        if (nova == assinatura)
++            return;
++        assinatura = nova;
++        Properties::Instance()->reload();
++        const auto janelas = QTerminalApp::Instance()->getWindowList();
++        for (MainWindow *w : janelas)
++            w->propertiesChanged();
++    });
++
++    if (g_info)
++    {   // testes: descreve a janela em JSON e sai
++        QTimer::singleShot(qEnvironmentVariableIntValue("POMAR_TERMINAL_INFO_ESPERA") > 0
++                               ? qEnvironmentVariableIntValue("POMAR_TERMINAL_INFO_ESPERA") : 1500, app, [primeira] {
++            QJsonObject o;
++            QJsonArray perfis;
++            for (const Perfil &p : Pomar::perfis())
++                perfis.append(QJsonObject{{QStringLiteral("id"), p.id}, {QStringLiteral("nome"), p.nome},
++                                          {QStringLiteral("esquema"), Pomar::caminhoEsquema(p)},
++                                          {QStringLiteral("fonte"), p.fonte.family()},
++                                          {QStringLiteral("tamanho"), p.fonte.pointSize()},
++                                          {QStringLiteral("colunas"), p.colunas}, {QStringLiteral("linhas"), p.linhas}});
++            o[QStringLiteral("perfis")] = perfis;
++            o[QStringLiteral("padrao")] = Pomar::perfilPadrao();
++            o[QStringLiteral("escuro")] = Pomar::escuro();
++            QJsonObject atalhos;
++            const auto acts = primeira->leaseActions();
++            for (auto it = acts.cbegin(); it != acts.cend(); ++it)
++            {
++                QJsonArray seqs;
++                for (const QKeySequence &k : it.value()->shortcuts())
++                    seqs.append(k.toString());
++                atalhos[it.key()] = seqs;
++            }
++            o[QStringLiteral("atalhos")] = atalhos;
++            std::function<QJsonArray(QMenu *)> itens = [&itens](QMenu *m) {
++                QJsonArray r;
++                for (QAction *a : m->actions())
++                {
++                    if (a->isSeparator())
++                        r.append(QStringLiteral("-"));
++                    else if (a->menu())
++                        r.append(QJsonObject{{a->text(), itens(a->menu())}});
++                    else
++                        r.append(a->text());
++                }
++                return r;
++            };
++            QJsonArray menus;
++            for (QAction *a : primeira->menuBar()->actions())
++                if (a->menu())
++                    menus.append(QJsonObject{{QStringLiteral("titulo"), a->text()},
++                                             {QStringLiteral("itens"), itens(a->menu())}});
++            o[QStringLiteral("menus")] = menus;
++            primeira->atualizarTitulos();
++            o[QStringLiteral("titulo")] = primeira->windowTitle();
++            if (TermWidgetImpl *t = primeira->terminalAtual())
++            {
++                o[QStringLiteral("perfil")] = t->perfil();
++                o[QStringLiteral("colunas")] = t->screenColumnsCount();
++                o[QStringLiteral("linhas")] = t->screenLinesCount();
++                o[QStringLiteral("processo")] = t->processo();
++                o[QStringLiteral("fonte")] = t->getTerminalFont().family();
++            }
++            o[QStringLiteral("classe")] = QApplication::applicationName();
++            o[QStringLiteral("versao")] = QApplication::applicationVersion();
++            o[QStringLiteral("ini")] = Properties::Instance()->settingsFile();
++            o[QStringLiteral("escapado")] = Pomar::escaparCaminho(QStringLiteral("/tmp/Meu Arquivo (1).txt"));
++            puts(QJsonDocument(o).toJson(QJsonDocument::Compact).constData());
++            fflush(stdout);
++            const auto janelas = QTerminalApp::Instance()->getWindowList();
++            for (MainWindow *w : janelas)
++                w->close();
++            QTimer::singleShot(200, qApp, &QCoreApplication::quit);
++        });
++    }
+ 
+     int ret = app->exec();
+     delete Properties::Instance();
+@@ -286,7 +411,7 @@ void QTerminalApp::registerOnDbus()
+                 "\teval `dbus-launch --auto-syntax`\n");
+         return;
+     }
+-    QString serviceName = QStringLiteral("org.lxqt.QTerminal-%1").arg(getpid());
++    QString serviceName = QStringLiteral("br.pomar.Terminal-%1").arg(getpid());
+     if (!QDBusConnection::sessionBus().registerService(serviceName))
+     {
+         fprintf(stderr, "%s\n", qPrintable(QDBusConnection::sessionBus().lastError().message()));
+@@ -296,6 +421,105 @@ void QTerminalApp::registerOnDbus()
+     QDBusConnection::sessionBus().registerObject(QStringLiteral("/"), this);
+ }
+ 
++bool QTerminalApp::usarInstanciaAberta(const QString &workdir, const QStringList &shell, const QString &perfil, bool aba)
++{
++    QDBusConnection bus = QDBusConnection::sessionBus();
++    if (!bus.isConnected() || !bus.interface())
++        return false;
++    const QStringList nomes = bus.interface()->registeredServiceNames().value();
++    for (const QString &n : nomes)
++    {
++        if (!n.startsWith(QLatin1String("br.pomar.Terminal-")))
++            continue;
++        QVariantMap args;
++        args[QStringLiteral("workingDirectory")] = workdir;
++        if (!shell.isEmpty())
++            args[QStringLiteral("shell")] = shell;
++        if (!perfil.isEmpty())
++            args[QStringLiteral("perfil")] = perfil;
++        QDBusInterface proc(n, QStringLiteral("/"), QStringLiteral("org.lxqt.QTerminal.Process"), bus);
++        proc.setTimeout(3000);
++        if (aba)
++        {
++            QDBusReply<QList<QDBusObjectPath>> jan = proc.call(QStringLiteral("getWindows"));
++            if (jan.isValid() && !jan.value().isEmpty())
++            {
++                const QString caminho = jan.value().last().path();
++                QDBusInterface w(n, caminho, QStringLiteral("org.lxqt.QTerminal.Window"), bus);
++                w.setTimeout(3000);
++                const QDBusMessage r = w.call(QStringLiteral("newTab"), QVariant::fromValue(args));
++                if (r.type() == QDBusMessage::ReplyMessage)
++                    return true;
++            }
++        }
++        const QDBusMessage r = proc.call(QStringLiteral("newWindow"), QVariant::fromValue(args));
++        if (r.type() == QDBusMessage::ReplyMessage)
++            return true;
++    }
++    return false;
++}
++
++QString QTerminalApp::pomarEstado()
++{
++    QJsonArray r;
++    for (MainWindow *w : qAsConst(m_windowList))
++    {
++        w->atualizarTitulos();
++        QJsonObject o{{QStringLiteral("titulo"), w->windowTitle()},
++                      {QStringLiteral("ativa"), w->isActiveWindow()},
++                      {QStringLiteral("winid"), QString::number(w->winId())},
++                      {QStringLiteral("abas"), w->findChildren<TermWidgetHolder*>().count()}};
++        if (TermWidgetImpl *t = w->terminalAtual())
++        {
++            TermWidgetHolder *h = findParent<TermWidgetHolder>(t);
++            o[QStringLiteral("paineis")] = h ? h->findChildren<TermWidget*>().count() : 1;
++            o[QStringLiteral("perfil")] = t->perfil();
++            o[QStringLiteral("colunas")] = t->screenColumnsCount();
++            o[QStringLiteral("linhas")] = t->screenLinesCount();
++            o[QStringLiteral("historico")] = t->historyLinesCount();
++            o[QStringLiteral("fonte")] = t->getTerminalFont().pointSize();
++            o[QStringLiteral("pasta")] = t->pastaAtual();
++            o[QStringLiteral("selecao")] = t->selectedText(true);
++        }
++        r.append(o);
++    }
++    return QString::fromUtf8(QJsonDocument(r).toJson(QJsonDocument::Compact));
++}
++
++bool QTerminalApp::pomarAcao(const QString &caminho)
++{
++    // O mesmo que clicar no menu global (que o teste não alcança pelo teclado): na janela ativa, segue o
++    // caminho pelos títulos dos menus e aciona o item no próximo giro do laço (a resposta D-Bus sai antes)
++    MainWindow *w = nullptr;
++    for (MainWindow *x : qAsConst(m_windowList))
++        if (x->isActiveWindow())
++            w = x;
++    if (!w && !m_windowList.isEmpty())
++        w = m_windowList.last();
++    if (!w)
++        return false;
++    QList<QAction*> nivel = w->menuBar()->actions();
++    QAction *achou = nullptr;
++    const QStringList partes = caminho.split(QLatin1Char('/'));
++    for (const QString &p : partes)
++    {
++        achou = nullptr;
++        for (QAction *a : qAsConst(nivel))
++            if (a->text().remove(QLatin1Char('&')) == p)
++            {
++                achou = a;
++                break;
++            }
++        if (!achou)
++            return false;
++        nivel = achou->menu() ? achou->menu()->actions() : QList<QAction*>{};
++    }
++    if (!achou || achou->menu() || !achou->isEnabled())
++        return false;
++    QTimer::singleShot(0, achou, &QAction::trigger);
++    return true;
++}
++
+ QList<QDBusObjectPath> QTerminalApp::getWindows()
+ {
+     QList<QDBusObjectPath> windows;
+diff --git a/src/mainwindow.cpp b/src/mainwindow.cpp
+index 18042ef..64239c4 100644
+--- a/src/mainwindow.cpp
++++ b/src/mainwindow.cpp
+@@ -40,6 +40,15 @@
+ #include "bookmarkswidget.h"
+ #include "qterminalapp.h"
+ #include "dbusaddressable.h"
++#include "termwidget.h"
++#include "pomar.h"
++#include <QFileDialog>
++#include <QProcess>
++#include <QLabel>
++#include <QPushButton>
++#include <QResizeEvent>
++#include <QTabBar>
++#include <QTextBrowser>
+ 
+ typedef std::function<bool(MainWindow&, QAction *)> checkfn;
+ Q_DECLARE_METATYPE(checkfn)
+@@ -140,10 +149,204 @@ MainWindow::MainWindow(TerminalConfig &cfg,
+     connect(consoleTabulator, &TabWidget::currentTitleChanged, this, &MainWindow::onCurrentTitleChanged);
+     connect(menu_Actions, &QMenu::aboutToShow, this, &MainWindow::updateDisabledActions);
+ 
++    // Pomar: sem barra de favoritos nem barras dentro da janela; o menu vai para a barra global
++    m_bookmarksDock->hide();
++    connect(consoleTabulator, &TabWidget::tabBarShown, this, [this](bool shown, int h) {
++        // a janela cresce com a barra de abas, e o terminal não perde linhas (como no Mac)
++        if (isMaximized() || isFullScreen())
++            return;
++        resize(width(), height() + (shown ? h : -h));
++    });
++    m_titulos.setInterval(700);
++    connect(&m_titulos, &QTimer::timeout, this, &MainWindow::atualizarTitulos);
++    m_titulos.start();
++    aplicarEstilo();
++
+     /* The tab should be added after all changes are made to
+        the main window; otherwise, the initial prompt might
+        get jumbled because of changes in internal geometry. */
+     addNewTab(m_config);
++
++    // Pomar: a janela abre com colunas × linhas do perfil (80×24 no Básico)
++    if (!m_dropMode)
++    {
++        const Perfil p = Pomar::perfil(m_config.getPerfil());
++        const QFontMetrics fm(p.fonte);
++        const int margem = 2 * Properties::Instance()->terminalMargin + 4;
++        resize(p.colunas * fm.horizontalAdvance(QLatin1Char('M')) + margem + style()->pixelMetric(QStyle::PM_ScrollBarExtent),
++               p.linhas * fm.height() + margem);
++        QTimer::singleShot(80, this, [this] { ajustarTamanho(4); });
++    }
++    atualizarTitulos();
++}
++
++TermWidgetImpl *MainWindow::terminalAtual()
++{
++    TermWidgetHolder *h = consoleTabulator->terminalHolder();
++    if (!h || !h->currentTerminal())
++        return nullptr;
++    return h->currentTerminal()->impl();
++}
++
++void MainWindow::ajustarTamanho(int passos)
++{
++    // Corrige o tamanho até o terminal ter exatamente colunas × linhas do perfil
++    TermWidgetImpl *t = terminalAtual();
++    if (!t || passos <= 0 || isMaximized() || isFullScreen())
++        return;
++    const Perfil p = Pomar::perfil(t->perfil());
++    const int c = t->screenColumnsCount(), l = t->screenLinesCount();
++    if (c <= 0 || l <= 0 || (c == p.colunas && l == p.linhas))
++        return;
++    const QFontMetrics fm(t->getTerminalFont());
++    resize(width() + (p.colunas - c) * fm.horizontalAdvance(QLatin1Char('M')),
++           height() + (p.linhas - l) * fm.height());
++    QTimer::singleShot(60, this, [this, passos] { ajustarTamanho(passos - 1); });
++}
++
++void MainWindow::atualizarTitulos()
++{
++    // Pomar: janela "usuário — processo — 80×24"; abas "pasta — processo", como no Terminal do Mac
++    if (!isVisible() && !qEnvironmentVariableIsSet("POMAR_TERMINAL_INFO"))
++        return;
++    for (int i = 0; i < consoleTabulator->count(); ++i)
++    {
++        TermWidgetHolder *h = qobject_cast<TermWidgetHolder*>(consoleTabulator->widget(i));
++        if (!h || !h->currentTerminal() || h->property("custom_name").toBool())
++            continue;
++        TermWidgetImpl *t = h->currentTerminal()->impl();
++        const QString proc = t->processo();
++        QString texto = proc.isEmpty() ? tr("Processo concluído") : Pomar::pastaCurta(t->pastaAtual()) + QStringLiteral(" — ") + proc;
++        if (consoleTabulator->tabText(i) != texto)
++            consoleTabulator->setTabText(i, texto);
++    }
++    TermWidgetImpl *t = terminalAtual();
++    QString titulo = QStringLiteral("Terminal");
++    if (t)
++    {
++        const QString proc = t->processo();
++        titulo = Pomar::titulo(Pomar::usuario(), proc.isEmpty() ? tr("Processo concluído") : proc,
++                               t->screenColumnsCount(), t->screenLinesCount());
++    }
++    if (windowTitle() != titulo)
++        setWindowTitle(titulo);
++}
++
++void MainWindow::resizeEvent(QResizeEvent *ev)
++{
++    QMainWindow::resizeEvent(ev);
++    QTimer::singleShot(0, this, &MainWindow::atualizarTitulos);
++}
++
++void MainWindow::aplicarEstilo()
++{
++    // Barra de abas do Terminal do Mac: faixa cinza, abas iguais, a ativa mais clara, "×" à esquerda, "+" no fim
++    const bool esc = Pomar::escuro();
++    const QString barra = esc ? QStringLiteral("#1c1c1e") : QStringLiteral("#d9d9d9");
++    const QString ativa = esc ? QStringLiteral("#3a3a3c") : QStringLiteral("#f0f0f0");
++    const QString texto = esc ? QStringLiteral("#ebebf0") : QStringLiteral("#1d1d1f");
++    const QString apagado = esc ? QStringLiteral("#98989d") : QStringLiteral("#6e6e73");
++    const QString linha = esc ? QStringLiteral("#000000") : QStringLiteral("#bdbdbd");
++    const QString hover = esc ? QStringLiteral("#2c2c2e") : QStringLiteral("#cfcfcf");
++    const QString x = esc ? QStringLiteral(":/pomar/fechar-escuro.svg") : QStringLiteral(":/pomar/fechar-claro.svg");
++    consoleTabulator->setStyleSheet(QStringLiteral(
++        "QTabWidget::pane{border:0;}"
++        "QTabWidget::tab-bar{left:0;}"
++        "QTabBar{background:%1;border:0;}"
++        "QTabBar::tab{background:%1;color:%4;border:0;border-left:1px solid %5;border-bottom:1px solid %5;"
++        " padding:4px 22px;min-height:18px;font-size:9.5pt;}"
++        "QTabBar::tab:first{border-left:0;}"
++        "QTabBar::tab:selected{background:%2;color:%3;border-bottom:1px solid %2;}"
++        "QTabBar::tab:!selected:hover{background:%6;}"
++        "QTabBar::close-button{subcontrol-position:left;image:url(%7);margin-left:4px;width:12px;height:12px;}"
++        "QTabBar::close-button:hover{background:%6;border-radius:3px;}"
++        "QToolButton#pomarNovaAba{background:%1;color:%4;border:0;border-left:1px solid %5;"
++        " border-bottom:1px solid %5;font-size:14pt;min-width:28px;padding:0 4px;}"
++        "QToolButton#pomarNovaAba:hover{background:%6;}")
++        .arg(barra, ativa, texto, apagado, linha, hover, x));
++}
++
++void MainWindow::novaJanelaComPerfil(const QString &id)
++{
++    TerminalConfig cfg;
++    cfg.setPerfil(id);
++    if (Pomar::novasJanelasMesmaPasta() && terminalAtual())
++        cfg.setWorkingDirectory(terminalAtual()->pastaAtual());
++    else
++        cfg.setWorkingDirectory(QDir::homePath());
++    MainWindow *w = new MainWindow(cfg, false);
++    w->show();
++}
++
++void MainWindow::novaAbaComPerfil(const QString &id)
++{
++    TerminalConfig cfg;
++    cfg.setPerfil(id);
++    addNewTab(cfg);
++}
++
++void MainWindow::usarPerfil(const QString &id)
++{
++    if (terminalAtual())
++        terminalAtual()->setPerfil(id);
++}
++
++void MainWindow::abrirComando(const QStringList &comando)
++{
++    TerminalConfig cfg;
++    cfg.setShell(comando);
++    if (terminalAtual())
++        cfg.setPerfil(terminalAtual()->perfil());
++    MainWindow *w = new MainWindow(cfg, false);
++    w->show();
++}
++
++void MainWindow::exportarTexto()
++{
++    TermWidgetImpl *t = terminalAtual();
++    if (!t)
++        return;
++    const QString inicial = QDir::homePath() + QStringLiteral("/Saída do Terminal.txt");
++    const QString arq = QFileDialog::getSaveFileName(this, tr("Exportar Texto Como"), inicial,
++                                                     tr("Texto (*.txt);;Todos os arquivos (*)"));
++    if (arq.isEmpty())
++        return;
++    QFile f(arq);
++    if (!f.open(QIODevice::WriteOnly))
++    {
++        QMessageBox::warning(this, tr("Terminal"), tr("Não foi possível gravar “%1”.").arg(arq));
++        return;
++    }
++    t->saveHistory(&f);
++}
++
++void MainWindow::mostrarAjuda()
++{
++    QDialog *d = new QDialog(this);
++    d->setAttribute(Qt::WA_DeleteOnClose);
++    d->setWindowTitle(tr("Ajuda do Terminal"));
++    auto *lay = new QVBoxLayout(d);
++    auto *t = new QTextBrowser(d);
++    t->setOpenExternalLinks(true);
++    t->setHtml(tr(
++        "<h3>Atalhos do Terminal</h3><table cellpadding=3>"
++        "<tr><td><b>⌘N</b></td><td>Nova janela</td></tr>"
++        "<tr><td><b>⌘T</b></td><td>Nova aba</td></tr>"
++        "<tr><td><b>⌘W</b> · <b>⇧⌘W</b></td><td>Fechar aba · fechar janela</td></tr>"
++        "<tr><td><b>⌘D</b> · <b>⇧⌘D</b></td><td>Dividir painel · fechar painel dividido</td></tr>"
++        "<tr><td><b>⌘K</b></td><td>Limpar até o início</td></tr>"
++        "<tr><td><b>⌘C</b> · <b>⌘V</b> · <b>⌘A</b></td><td>Copiar · colar · selecionar tudo</td></tr>"
++        "<tr><td><b>⌘F</b> · <b>⌘G</b> · <b>⇧⌘G</b></td><td>Buscar · próximo · anterior</td></tr>"
++        "<tr><td><b>⌘+</b> · <b>⌘−</b> · <b>⌘0</b></td><td>Fonte maior · menor · tamanho padrão</td></tr>"
++        "<tr><td><b>⌘1</b> … <b>⌘9</b></td><td>Ir para a aba</td></tr>"
++        "<tr><td><b>⇧⌘[</b> · <b>⇧⌘]</b> · <b>⌃Tab</b></td><td>Aba anterior · próxima aba</td></tr>"
++        "<tr><td><b>⌘S</b></td><td>Exportar texto como…</td></tr>"
++        "<tr><td><b>⌘,</b></td><td>Ajustes</td></tr>"
++        "<tr><td><b>⌃C</b></td><td>Interromper o programa (o Control vai sempre para o shell)</td></tr>"
++        "</table><p>Arraste um arquivo para a janela para colar o caminho dele. ⌘ e clique abre um link.</p>"));
++    lay->addWidget(t);
++    d->resize(460, 470);
++    d->show();
+ }
+ 
+ void MainWindow::rebuildActions()
+@@ -152,10 +355,8 @@ void MainWindow::rebuildActions()
+     delete settingOwner;
+     settingOwner = new QObject(this);
+ 
+-    // Then create them again
+-    setup_FileMenu_Actions();
+-    setup_ActionsMenu_Actions();
+-    setup_ViewMenu_Actions();
++    // Then create them again (Pomar: os menus do Terminal do Mac)
++    montarMenus();
+ }
+ 
+ MainWindow::~MainWindow()
+@@ -219,313 +420,175 @@ void MainWindow::setup_Action(const char *name, QAction *action, const char *def
+         actions[QLatin1String(name)]->setData(data);
+ }
+ 
+-void MainWindow::setup_ActionsMenu_Actions()
++QAction *MainWindow::acao(const char *name, const QString &texto, const char *atalho, QMenu *menu,
++                          const std::function<void()> &f, const QVariant &data)
+ {
+-    QVariant data;
++    QAction *a = new QAction(texto, settingOwner);
++    setup_Action(name, a, atalho, nullptr, nullptr, menu, data);
++    connect(a, &QAction::triggered, this, [f] { f(); });
++    addAction(a);   // os atalhos valem com o foco em qualquer parte da janela
++    return a;
++}
+ 
++void MainWindow::montarMenus()
++{
++    // Pomar: Terminal, Shell, Editar, Visualizar, Janela e Ajuda, com os nomes do Terminal do Mac em português
+     const checkfn checkTabs = &MainWindow::hasMultipleTabs;
+     const checkfn checkSubterminals = &MainWindow::hasMultipleSubterminals;
+     const checkfn checkHasIndexedTab = &MainWindow::hasIndexedTab;
+-
+-    menu_Actions->clear();
+-
+-    setup_Action(CLEAR_TERMINAL, new QAction(QIcon::fromTheme(QStringLiteral("edit-clear")), tr("&Clear Active Terminal"), settingOwner),
+-                 CLEAR_TERMINAL_SHORTCUT, consoleTabulator, SLOT(clearActiveTerminal()), menu_Actions);
+-
+-    menu_Actions->addSeparator();
+-
+-    data.setValue(checkTabs);
+-
+-    setup_Action(TAB_NEXT, new QAction(QIcon::fromTheme(QStringLiteral("go-next")), tr("&Next Tab"), settingOwner),
+-                 TAB_NEXT_SHORTCUT, consoleTabulator, SLOT(switchToRight()), menu_Actions, data);
+-
+-    setup_Action(TAB_PREV, new QAction(QIcon::fromTheme(QStringLiteral("go-previous")), tr("&Previous Tab"), settingOwner),
+-                 TAB_PREV_SHORTCUT, consoleTabulator, SLOT(switchToLeft()), menu_Actions, data);
+-
+-    setup_Action(TAB_PREV_HISTORY, new QAction(tr("&Previous Tab in History"), settingOwner),
+-                 TAB_PREV_HISTORY_SHORTCUT, consoleTabulator, SLOT(switchToPrev()), menu_Actions, data);
+-
+-    setup_Action(TAB_NEXT_HISTORY, new QAction(tr("&Next Tab in History"), settingOwner),
+-                 TAB_NEXT_HISTORY_SHORTCUT, consoleTabulator, SLOT(switchToNext()), menu_Actions, data);
+-
+-    setup_Action(MOVE_LEFT, new QAction(tr("Move Tab &Left"), settingOwner),
+-                 MOVE_LEFT_SHORTCUT, consoleTabulator, SLOT(moveLeft()), menu_Actions, data);
+-
+-    setup_Action(MOVE_RIGHT, new QAction(tr("Move Tab &Right"), settingOwner),
+-                 MOVE_RIGHT_SHORTCUT, consoleTabulator, SLOT(moveRight()), menu_Actions, data);
+-
+-    data.setValue(checkHasIndexedTab);
+-
+-    const QString textBase = tr("Tab");
+-    QMenu *menu_GoTo = new QMenu(tr("Go to"), menu_Actions);
+-    for (int i=1; i<=10; ++i) {
+-        QString num = QString::number(i);
+-        QAction *action = new QAction(textBase + QLatin1Char(' ') + num, settingOwner);
+-        action->setProperty("tab", i);
+-        char name[16];
+-        snprintf(name, sizeof(name), "Tab %d", i);
+-        setup_Action(name, action, NULL, consoleTabulator, SLOT(onAction()), menu_GoTo, data);
+-    }
+-    menu_Actions->addMenu(menu_GoTo);
+-
+-    menu_Actions->addSeparator();
+-
+-    setup_Action(SPLIT_HORIZONTAL, new QAction(tr("Split Terminal &Horizontally"), settingOwner),
+-                 nullptr, consoleTabulator, SLOT(splitHorizontally()), menu_Actions);
+-
+-    setup_Action(SPLIT_VERTICAL, new QAction(tr("Split Terminal &Vertically"), settingOwner),
+-                 nullptr, consoleTabulator, SLOT(splitVertically()), menu_Actions);
+-
+-    data.setValue(checkSubterminals);
+-
+-    setup_Action(SUB_COLLAPSE, new QAction(tr("&Collapse Subterminal"), settingOwner),
+-                 nullptr, consoleTabulator, SLOT(splitCollapse()), menu_Actions, data);
+-
+-    setup_Action(SUB_TOP, new QAction(QIcon::fromTheme(QStringLiteral("go-up")), tr("&Top Subterminal"), settingOwner),
+-                 SUB_TOP_SHORTCUT, consoleTabulator, SLOT(switchTopSubterminal()), menu_Actions, data);
+-
+-    setup_Action(SUB_BOTTOM, new QAction(QIcon::fromTheme(QStringLiteral("go-down")), tr("&Bottom Subterminal"), settingOwner),
+-                 SUB_BOTTOM_SHORTCUT, consoleTabulator, SLOT(switchBottomSubterminal()), menu_Actions, data);
+-
+-    setup_Action(SUB_LEFT, new QAction(QIcon::fromTheme(QStringLiteral("go-previous")), tr("L&eft Subterminal"), settingOwner),
+-                 SUB_LEFT_SHORTCUT, consoleTabulator, SLOT(switchLeftSubterminal()), menu_Actions, data);
+-
+-    setup_Action(SUB_RIGHT, new QAction(QIcon::fromTheme(QStringLiteral("go-next")), tr("R&ight Subterminal"), settingOwner),
+-                 SUB_RIGHT_SHORTCUT, consoleTabulator, SLOT(switchRightSubterminal()), menu_Actions, data);
+-
+-
+-    menu_Actions->addSeparator();
+-
+-    // Copy and Paste are only added to the table for the sake of bindings at the moment; there is no Edit menu, only a context menu.
+-    setup_Action(COPY_SELECTION, new QAction(QIcon::fromTheme(QStringLiteral("edit-copy")), tr("Copy &Selection"), settingOwner),
+-                 COPY_SELECTION_SHORTCUT, consoleTabulator, SLOT(copySelection()), menu_Edit);
+-
+-    setup_Action(PASTE_CLIPBOARD, new QAction(QIcon::fromTheme(QStringLiteral("edit-paste")), tr("Paste Clip&board"), settingOwner),
+-                 PASTE_CLIPBOARD_SHORTCUT, consoleTabulator, SLOT(pasteClipboard()), menu_Edit);
+-
+-    setup_Action(PASTE_SELECTION, new QAction(QIcon::fromTheme(QStringLiteral("edit-paste")), tr("Paste S&election"), settingOwner),
+-                 PASTE_SELECTION_SHORTCUT, consoleTabulator, SLOT(pasteSelection()), menu_Edit);
+-
+-    setup_Action(ZOOM_IN, new QAction(QIcon::fromTheme(QStringLiteral("zoom-in")), tr("Zoom &in"), settingOwner),
+-                 ZOOM_IN_SHORTCUT, consoleTabulator, SLOT(zoomIn()), menu_Edit);
+-
+-    setup_Action(ZOOM_OUT, new QAction(QIcon::fromTheme(QStringLiteral("zoom-out")), tr("Zoom &out"), settingOwner),
+-                 ZOOM_OUT_SHORTCUT, consoleTabulator, SLOT(zoomOut()), menu_Edit);
+-
+-    setup_Action(ZOOM_RESET, new QAction(QIcon::fromTheme(QStringLiteral("zoom-original")), tr("Zoom rese&t"), settingOwner),
+-                 ZOOM_RESET_SHORTCUT, consoleTabulator, SLOT(zoomReset()), menu_Edit);
+-
+-    menu_Actions->addSeparator();
+-
+-    setup_Action(FIND, new QAction(QIcon::fromTheme(QStringLiteral("edit-find")), tr("&Find..."), settingOwner),
+-                 FIND_SHORTCUT, this, SLOT(find()), menu_Actions);
+-
+-    setup_Action(HANDLE_HISTORY, new QAction(QIcon::fromTheme(QStringLiteral("handle-history")), tr("Handle history..."), settingOwner),
+-                 NULL, this, SLOT(handleHistory()), menu_Actions);
+-
+-#if 0
+-    act = new QAction(this);
+-    act->setSeparator(true);
+-
+-    // TODO/FIXME: unimplemented for now
+-    act = new QAction(tr("&Save Session"), this);
+-    // do not use sequences for this task - it collides with eg. mc shortcuts
+-    // and mainly - it's not used too often
+-    //act->setShortcut(QKeySequence::Save);
+-    connect(act, SIGNAL(triggered()), consoleTabulator, SLOT(saveSession()));
+-
+-    act = new QAction(tr("&Load Session"), this);
+-    // do not use sequences for this task - it collides with eg. mc shortcuts
+-    // and mainly - it's not used too often
+-    //act->setShortcut(QKeySequence::Open);
+-    connect(act, SIGNAL(triggered()), consoleTabulator, SLOT(loadSession()));
+-#endif
+-
+-    setup_Action(TOGGLE_MENU, new QAction(tr("&Toggle Menu"), settingOwner),
+-                 TOGGLE_MENU_SHORTCUT, this, SLOT(toggleMenu()));
+-    // this is correct - add action to main window - not to menu to keep toggle working
+-
+-    // Add global rename current session shortcut
+-    setup_Action(RENAME_SESSION, new QAction(tr("Rename session"), settingOwner),
+-                 RENAME_SESSION_SHORTCUT, consoleTabulator, SLOT(renameCurrentSession()));
+-    // this is correct - add action to main window - not to menu
+-
+-}
+-
+-void MainWindow::setup_FileMenu_Actions()
+-{
+-    menu_File->clear();
+-    setup_Action(ADD_TAB, new QAction(QIcon::fromTheme(QStringLiteral("list-add")), tr("&New Tab"), settingOwner),
+-                 ADD_TAB_SHORTCUT, this, SLOT(addNewTab()), menu_File);
+-
+-    if (presetsMenu == nullptr) {
+-        presetsMenu = new QMenu(tr("New Tab From &Preset"), this);
+-        presetsMenu->addAction(QIcon(), tr("1 &Terminal"),
+-                               this, SLOT(addNewTab()));
+-        presetsMenu->addAction(QIcon(), tr("2 &Horizontal Terminals"),
+-                               consoleTabulator, SLOT(preset2Horizontal()));
+-        presetsMenu->addAction(QIcon(), tr("2 &Vertical Terminals"),
+-                               consoleTabulator, SLOT(preset2Vertical()));
+-        presetsMenu->addAction(QIcon(), tr("4 Terminal&s"),
+-                               consoleTabulator, SLOT(preset4Terminals()));
++    QVariant dTabs, dSub;
++    dTabs.setValue(checkTabs);
++    dSub.setValue(checkSubterminals);
++
++    for (QMenu *m : {menu_Terminal, menu_File, menu_Edit, menu_Window, menu_Actions, menu_Help})
++        m->clear();
++    const QList<Perfil> perfis = Pomar::perfis();
++    const QString padrao = Pomar::perfil(QString()).id;
++    QString nomePadrao;
++    for (const Perfil &p : perfis)
++        if (p.id == padrao)
++            nomePadrao = p.nome;
++
++    // ---- Terminal
++    acao(ABOUT, tr("Sobre o Terminal"), "", menu_Terminal, [this] { actAbout_triggered(); });
++    menu_Terminal->addSeparator();
++    acao(PREFERENCES, tr("Ajustes…"), PREFERENCES_SHORTCUT, menu_Terminal, [this] { actProperties_triggered(); });
++    menu_Terminal->addSeparator();
++    acao(QUIT, tr("Encerrar Terminal"), "", menu_Terminal, [] {
++        const auto janelas = QTerminalApp::Instance()->getWindowList();
++        for (MainWindow *w : janelas)
++            w->close();
++    });
++
++    // ---- Shell
++    QMenu *novaJanela = menu_File->addMenu(tr("Nova Janela"));
++    acao(NEW_WINDOW, tr("Nova Janela com o Perfil – %1").arg(nomePadrao), NEW_WINDOW_SHORTCUT, novaJanela,
++         [this] { newTerminalWindow(); });
++    novaJanela->addSeparator();
++    QMenu *novaAba = menu_File->addMenu(tr("Nova Aba"));
++    acao(ADD_TAB, tr("Nova Aba com o Perfil – %1").arg(nomePadrao), ADD_TAB_SHORTCUT, novaAba,
++         [this] { addNewTab(); });
++    novaAba->addSeparator();
++    for (const Perfil &p : perfis)
++    {
++        const QString id = p.id;
++        novaJanela->addAction(p.nome, this, [this, id] { novaJanelaComPerfil(id); });
++        novaAba->addAction(p.nome, this, [this, id] { novaAbaComPerfil(id); });
+     }
+-
+-    menu_File->addMenu(presetsMenu);
+-
+-    setup_Action(CLOSE_TAB, new QAction(QIcon::fromTheme(QStringLiteral("list-remove")), tr("&Close Tab"), settingOwner),
+-                 CLOSE_TAB_SHORTCUT, consoleTabulator, SLOT(removeCurrentTab()), menu_File);
+-
+-    setup_Action(NEW_WINDOW, new QAction(QIcon::fromTheme(QStringLiteral("window-new")), tr("&New Window"), settingOwner),
+-                 NEW_WINDOW_SHORTCUT, this, SLOT(newTerminalWindow()), menu_File);
+-
+     menu_File->addSeparator();
+-
+-    setup_Action(PREFERENCES, new QAction(tr("&Preferences..."), settingOwner), "", this, SLOT(actProperties_triggered()), menu_File);
+-
++    acao(CLOSE_WINDOW, tr("Fechar Janela"), CLOSE_WINDOW_SHORTCUT, menu_File, [this] { close(); });
++    acao(CLOSE_TAB, tr("Fechar Aba"), CLOSE_TAB_SHORTCUT, menu_File, [this] { consoleTabulator->removeCurrentTab(); });
+     menu_File->addSeparator();
+-
+-    setup_Action(QUIT, new QAction(QIcon::fromTheme(QStringLiteral("application-exit")), tr("&Quit"), settingOwner), "", this, SLOT(close()), menu_File);
+-}
+-
+-void MainWindow::setup_ViewMenu_Actions()
+-{
+-    menu_Window->clear();
+-    QAction *hideBordersAction = new QAction(tr("&Hide Window Borders"), settingOwner);
+-    hideBordersAction->setCheckable(true);
+-    hideBordersAction->setVisible(!m_dropMode);
+-
+-    hideBordersAction->setChecked(Properties::Instance()->borderless);
+-    if (!m_dropMode) // dropdown mode doesn't need any change
++    acao(EXPORT_TEXT, tr("Exportar Texto Como…"), EXPORT_TEXT_SHORTCUT, menu_File, [this] { exportarTexto(); });
++    menu_File->addSeparator();
++    // Perfil do terminal ativo (no Mac, pelo Inspetor)
++    QMenu *usar = menu_File->addMenu(tr("Usar Perfil"));
++    usar->setObjectName(QStringLiteral("pomarUsarPerfil"));
++    QActionGroup *grupo = new QActionGroup(settingOwner);
++    for (const Perfil &p : perfis)
+     {
+-        if (!testAttribute(Qt::WA_WState_Created)) // called by c-tor
+-        {
+-            if (Properties::Instance()->borderless)
+-                setWindowFlags(windowFlags() ^ Qt::FramelessWindowHint);
+-        }
+-        else if (Properties::Instance()->borderless != windowFlags().testFlag(Qt::FramelessWindowHint))
+-            QTimer::singleShot(0, this, &MainWindow::toggleBorderless); // called by PropertiesDialog
++        const QString id = p.id;
++        QAction *a = usar->addAction(p.nome, this, [this, id] { usarPerfil(id); });
++        a->setCheckable(true);
++        a->setData(id);
++        grupo->addAction(a);
+     }
+-    setup_Action(HIDE_WINDOW_BORDERS, hideBordersAction,
+-                 nullptr, this, SLOT(toggleBorderless()), menu_Window);
+-
+-    QAction *showTabBarAction = new QAction(tr("&Show Tab Bar"), settingOwner);
+-    //toggleTabbar->setObjectName("toggle_TabBar");
++    connect(usar, &QMenu::aboutToShow, this, [this, usar] {
++        const QString atual = terminalAtual() ? terminalAtual()->perfil() : QString();
++        for (QAction *a : usar->actions())
++            a->setChecked(a->data().toString() == atual);
++    });
++    acao(RENAME_SESSION, tr("Renomear Aba…"), RENAME_SESSION_SHORTCUT, menu_File,
++         [this] { consoleTabulator->renameCurrentSession(); });
++
++    // ---- Editar
++    setup_Action(COPY_SELECTION, new QAction(tr("Copiar"), settingOwner),
++                 COPY_SELECTION_SHORTCUT, consoleTabulator, SLOT(copySelection()), menu_Edit);
++    setup_Action(PASTE_CLIPBOARD, new QAction(tr("Colar"), settingOwner),
++                 PASTE_CLIPBOARD_SHORTCUT, consoleTabulator, SLOT(pasteClipboard()), menu_Edit);
++    setup_Action(PASTE_SELECTION, new QAction(tr("Colar Seleção"), settingOwner),
++                 PASTE_SELECTION_SHORTCUT, consoleTabulator, SLOT(pasteSelection()), nullptr);
++    acao(SELECT_ALL, tr("Selecionar Tudo"), SELECT_ALL_SHORTCUT, menu_Edit, [this] {
++        if (terminalAtual())
++            terminalAtual()->selectAll();
++    });
++    menu_Edit->addSeparator();
++    acao(CLEAR_TERMINAL, tr("Limpar até o Início"), CLEAR_TERMINAL_SHORTCUT, menu_Edit, [this] {
++        if (terminalAtual())
++            terminalAtual()->limparAteOInicio();
++    });
++    menu_Edit->addSeparator();
++    QMenu *buscar = menu_Edit->addMenu(tr("Buscar"));
++    acao(FIND, tr("Buscar…"), FIND_SHORTCUT, buscar, [this] { find(); });
++    acao(FIND_NEXT, tr("Buscar Próximo"), FIND_NEXT_SHORTCUT, buscar, [this] {
++        if (!terminalAtual())
++            return;
++        if (!terminalAtual()->searchBarVisible())
++            find();
++        else
++            terminalAtual()->findNext();
++    });
++    acao(FIND_PREVIOUS, tr("Buscar Anterior"), FIND_PREVIOUS_SHORTCUT, buscar, [this] {
++        if (!terminalAtual())
++            return;
++        if (!terminalAtual()->searchBarVisible())
++            find();
++        else
++            terminalAtual()->findPrevious();
++    });
++
++    // ---- Visualizar
++    QAction *showTabBarAction = new QAction(tr("Mostrar Barra de Abas"), settingOwner);
+     showTabBarAction->setCheckable(true);
+     showTabBarAction->setChecked(!Properties::Instance()->tabBarless);
+-    setup_Action(SHOW_TAB_BAR, showTabBarAction,
+-                 nullptr, this, SLOT(toggleTabBar()), menu_Window);
+-    toggleTabBar();
+-
+-    QAction *toggleFullscreen = new QAction(tr("Fullscreen"), settingOwner);
+-    toggleFullscreen->setCheckable(true);
+-    toggleFullscreen->setChecked(false);
+-    setup_Action(FULLSCREEN, toggleFullscreen,
+-                 FULLSCREEN_SHORTCUT, this, SLOT(showFullscreen(bool)), menu_Window);
+-
+-    setup_Action(TOGGLE_BOOKMARKS, new QAction(tr("Toggle Bookmarks"), settingOwner),
+-                 TOGGLE_BOOKMARKS_SHORTCUT, this, SLOT(toggleBookmarks()), menu_Window);
+-
++    setup_Action(SHOW_TAB_BAR, showTabBarAction, nullptr, this, SLOT(toggleTabBar()), menu_Window);
++    consoleTabulator->showHideTabBar();
+     menu_Window->addSeparator();
++    setup_Action(ZOOM_RESET, new QAction(tr("Tamanho Padrão da Fonte"), settingOwner),
++                 ZOOM_RESET_SHORTCUT, consoleTabulator, SLOT(zoomReset()), menu_Window);
++    setup_Action(ZOOM_IN, new QAction(tr("Aumentar"), settingOwner),
++                 ZOOM_IN_SHORTCUT, consoleTabulator, SLOT(zoomIn()), menu_Window);
++    setup_Action(ZOOM_OUT, new QAction(tr("Diminuir"), settingOwner),
++                 ZOOM_OUT_SHORTCUT, consoleTabulator, SLOT(zoomOut()), menu_Window);
++    menu_Window->addSeparator();
++    // ⌘D divide em cima e embaixo, como no Mac
++    setup_Action(SPLIT_PANE, new QAction(tr("Dividir Painel"), settingOwner),
++                 SPLIT_PANE_SHORTCUT, consoleTabulator, SLOT(splitHorizontally()), menu_Window);
++    setup_Action(SUB_COLLAPSE, new QAction(tr("Fechar Painel Dividido"), settingOwner),
++                 SUB_COLLAPSE_SHORTCUT, consoleTabulator, SLOT(splitCollapse()), menu_Window, dSub);
++    menu_Window->addSeparator();
++    QAction *toggleFullscreen = new QAction(tr("Entrar em Tela Cheia"), settingOwner);
++    toggleFullscreen->setCheckable(true);
++    toggleFullscreen->setChecked(isFullScreen());
++    setup_Action(FULLSCREEN, toggleFullscreen, FULLSCREEN_SHORTCUT, this, SLOT(showFullscreen(bool)), menu_Window);
+ 
+-    /* tabs position */
+-    if (tabPosition == nullptr) {
+-        tabPosition = new QActionGroup(this);
+-        QAction *tabBottom = new QAction(tr("&Bottom"), this);
+-        QAction *tabTop = new QAction(tr("&Top"), this);
+-        QAction *tabRight = new QAction(tr("&Right"), this);
+-        QAction *tabLeft = new QAction(tr("&Left"), this);
+-        tabPosition->addAction(tabTop);
+-        tabPosition->addAction(tabBottom);
+-        tabPosition->addAction(tabLeft);
+-        tabPosition->addAction(tabRight);
+-
+-        for(int i = 0; i < tabPosition->actions().size(); ++i)
+-            tabPosition->actions().at(i)->setCheckable(true);
+-    }
+-
+-
+-    if( tabPosition->actions().count() > Properties::Instance()->tabsPos )
+-        tabPosition->actions().at(Properties::Instance()->tabsPos)->setChecked(true);
+-
+-    connect(tabPosition, &QActionGroup::triggered,
+-            consoleTabulator, &TabWidget::changeTabPosition);
+-
+-    if (tabPosMenu == nullptr) {
+-        tabPosMenu = new QMenu(tr("&Tabs Layout"), menu_Window);
+-        tabPosMenu->setObjectName(QStringLiteral("tabPosMenu"));
+-
+-        for(int i=0; i < tabPosition->actions().size(); ++i) {
+-            tabPosMenu->addAction(tabPosition->actions().at(i));
+-        }
+-
+-        connect(menu_Window, &QMenu::hovered,
+-                this, &MainWindow::updateActionGroup);
+-    }
+-    menu_Window->addMenu(tabPosMenu);
+-    /* */
+-
+-    /* Scrollbar */
+-    if (scrollBarPosition == nullptr) {
+-        scrollBarPosition = new QActionGroup(this);
+-        QAction *scrollNone = new QAction(tr("&None"), this);
+-        QAction *scrollRight = new QAction(tr("&Right"), this);
+-        QAction *scrollLeft = new QAction(tr("&Left"), this);
+-        /* order of insertion is dep. on QTermWidget::ScrollBarPosition enum */
+-        scrollBarPosition->addAction(scrollNone);
+-        scrollBarPosition->addAction(scrollLeft);
+-        scrollBarPosition->addAction(scrollRight);
+-
+-        for(int i = 0; i < scrollBarPosition->actions().size(); ++i)
+-            scrollBarPosition->actions().at(i)->setCheckable(true);
+-
+-        if( Properties::Instance()->scrollBarPos < scrollBarPosition->actions().size() )
+-            scrollBarPosition->actions().at(Properties::Instance()->scrollBarPos)->setChecked(true);
+-        connect(scrollBarPosition, &QActionGroup::triggered,
+-                consoleTabulator, &TabWidget::changeScrollPosition);
+-
+-    }
+-    if (scrollPosMenu == nullptr) {
+-        scrollPosMenu = new QMenu(tr("S&crollbar Layout"), menu_Window);
+-        scrollPosMenu->setObjectName(QStringLiteral("scrollPosMenu"));
+-
+-        for(int i=0; i < scrollBarPosition->actions().size(); ++i) {
+-            scrollPosMenu->addAction(scrollBarPosition->actions().at(i));
+-        }
+-    }
+-
+-    menu_Window->addMenu(scrollPosMenu);
+-
+-    /* Keyboard cursor shape */
+-    if (keyboardCursorShape == nullptr) {
+-        keyboardCursorShape = new QActionGroup(this);
+-        QAction *block = new QAction(tr("&BlockCursor"), this);
+-        QAction *underline = new QAction(tr("&UnderlineCursor"), this);
+-        QAction *ibeam = new QAction(tr("&IBeamCursor"), this);
+-
+-        /* order of insertion is dep. on QTermWidget::KeyboardCursorShape enum */
+-        keyboardCursorShape->addAction(block);
+-        keyboardCursorShape->addAction(underline);
+-        keyboardCursorShape->addAction(ibeam);
+-        for(int i = 0; i < keyboardCursorShape->actions().size(); ++i)
+-            keyboardCursorShape->actions().at(i)->setCheckable(true);
+-
+-        if( Properties::Instance()->keyboardCursorShape < keyboardCursorShape->actions().size() )
+-            keyboardCursorShape->actions().at(Properties::Instance()->keyboardCursorShape)->setChecked(true);
+-
+-        connect(keyboardCursorShape, &QActionGroup::triggered,
+-                consoleTabulator, &TabWidget::changeKeyboardCursorShape);
++    // ---- Janela
++    acao("Minimize", tr("Minimizar"), "", menu_Actions, [this] { showMinimized(); });
++    acao("Zoom", tr("Zoom"), "", menu_Actions, [this] { isMaximized() ? showNormal() : showMaximized(); });
++    menu_Actions->addSeparator();
++    setup_Action(TAB_PREV, new QAction(tr("Mostrar Aba Anterior"), settingOwner),
++                 TAB_PREV_SHORTCUT, consoleTabulator, SLOT(switchToLeft()), menu_Actions, dTabs);
++    setup_Action(TAB_NEXT, new QAction(tr("Mostrar Próxima Aba"), settingOwner),
++                 TAB_NEXT_SHORTCUT, consoleTabulator, SLOT(switchToRight()), menu_Actions, dTabs);
++    menu_Actions->addSeparator();
++    QVariant dIdx;
++    dIdx.setValue(checkHasIndexedTab);
++    for (int i = 1; i <= 9; ++i)
++    {
++        QAction *action = new QAction(tr("Aba %1").arg(i), settingOwner);
++        action->setProperty("tab", i);
++        char name[16];
++        snprintf(name, sizeof(name), "Tab %d", i);
++        char atalho[8];
++        snprintf(atalho, sizeof(atalho), "Alt+%d", i);
++        setup_Action(name, action, atalho, consoleTabulator, SLOT(onAction()), menu_Actions, dIdx);
+     }
+ 
+-    if (keyboardCursorShapeMenu == nullptr) {
+-        keyboardCursorShapeMenu = new QMenu(tr("&Keyboard Cursor Shape"), menu_Window);
+-        keyboardCursorShapeMenu->setObjectName(QStringLiteral("keyboardCursorShapeMenu"));
+-
+-        for(int i=0; i < keyboardCursorShape->actions().size(); ++i) {
+-            keyboardCursorShapeMenu->addAction(keyboardCursorShape->actions().at(i));
+-        }
+-    }
++    // ---- Ajuda
++    acao(HELP, tr("Ajuda do Terminal"), "", menu_Help, [this] { mostrarAjuda(); });
+ 
+-    menu_Window->addMenu(keyboardCursorShapeMenu);
++    for (QMenu *m : {menu_File, menu_Edit, menu_Window, menu_Actions})
++        connect(m, &QMenu::aboutToShow, this, &MainWindow::updateDisabledActions, Qt::UniqueConnection);
+ }
+ 
+ void MainWindow::setupCustomDirs()
+@@ -553,6 +616,7 @@ void MainWindow::toggleTabBar()
+ {
+     Properties::Instance()->tabBarless = !actions[QLatin1String(SHOW_TAB_BAR)]->isChecked();
+     consoleTabulator->showHideTabBar();
++    Properties::Instance()->saveSettings();
+ }
+ 
+ void MainWindow::toggleBorderless()
+@@ -560,7 +624,7 @@ void MainWindow::toggleBorderless()
+     setWindowFlags(windowFlags() ^ Qt::FramelessWindowHint);
+     show();
+     setWindowState(Qt::WindowActive); /* don't loose focus on the window */
+-    Properties::Instance()->borderless = actions[QLatin1String(HIDE_WINDOW_BORDERS)]->isChecked();
++    Properties::Instance()->borderless = windowFlags().testFlag(Qt::FramelessWindowHint);
+     realign();
+ }
+ 
+@@ -594,6 +658,31 @@ void MainWindow::toggleBookmarks()
+ 
+ void MainWindow::closeEvent(QCloseEvent *ev)
+ {
++    // Pomar: como no Mac, só pergunta se há algum programa rodando além do shell
++    if (!m_dropMode)
++    {
++        QStringList procs;
++        const auto termos = consoleTabulator->findChildren<TermWidget*>();
++        for (TermWidget *t : termos)
++            if (t->impl()->temProcessoRodando())
++                procs << t->impl()->processo();
++        if (!procs.isEmpty())
++        {
++            QMessageBox box(QMessageBox::Warning, tr("Terminal"),
++                            tr("Deseja encerrar os processos nesta janela?"), QMessageBox::NoButton, this);
++            box.setInformativeText(tr("Fechar esta janela encerrará os processos em execução nela: %1.")
++                                       .arg(procs.join(QStringLiteral(", "))));
++            QPushButton *encerrar = box.addButton(tr("Encerrar"), QMessageBox::AcceptRole);
++            box.addButton(tr("Cancelar"), QMessageBox::RejectRole);
++            box.setDefaultButton(encerrar);
++            box.exec();
++            if (box.clickedButton() != encerrar)
++            {
++                ev->ignore();
++                return;
++            }
++        }
++    }
+     if (!Properties::Instance()->askOnExit
+         || consoleTabulator->count() == 0
+         // the session is ended explicitly (e.g., by ctrl-d); prompt doesn't make sense
+@@ -656,23 +745,29 @@ void MainWindow::closeEvent(QCloseEvent *ev)
+ 
+ void MainWindow::actAbout_triggered()
+ {
+-     QMessageBox::about(this, tr("About"),
+-                     QStringLiteral("<center><b><big>QTerminal %1</big></b></center><br>").arg(qApp->applicationVersion())
+-                     + tr("A lightweight and powerful multiplatform terminal emulator")
+-                     + QStringLiteral("<br><br>")
+-                     + tr("Copyright (C) ") + tr("2013-2022")
+-                     + QStringLiteral("<br><a href='https://lxqt-project.org'>")
+-                     + tr("LXQt Project")
+-                     + QStringLiteral("</a><br><br>")
+-                     + tr("Development: ")
+-                     + QStringLiteral("<a href='https://github.com/lxqt/qterminal'>https://github.com/lxqt/qterminal</a><br><br>"));
++    // Pomar: "Sobre o Terminal" com o crédito ao QTerminal e ao qtermwidget (GPL)
++    QMessageBox box(this);
++    box.setWindowTitle(tr("Sobre o Terminal"));
++    box.setIconPixmap(QIcon::fromTheme(QStringLiteral("utilities-terminal")).pixmap(64, 64));
++    box.setText(QStringLiteral("<b><big>Terminal</big></b>"));
++    box.setInformativeText(tr("Versão %1<br><br>Baseado no QTerminal e no qtermwidget, do projeto LXQt "
++                              "(<a href='https://github.com/lxqt/qterminal'>github.com/lxqt/qterminal</a>).<br>"
++                              "Software livre sob a GNU GPL, versão 2 ou posterior.")
++                               .arg(qApp->applicationVersion()));
++    box.setTextFormat(Qt::RichText);
++    box.exec();
+ }
+ 
+ void MainWindow::actProperties_triggered()
+ {
+-    PropertiesDialog p(this);
+-    connect(&p, &PropertiesDialog::propertiesChanged, this, &MainWindow::propertiesChanged);
+-    p.exec();
++    // Pomar: a janela de Ajustes (Geral, Perfis) é o macbook-terminal-ajustes; o Terminal relê ao gravar
++    const QString aj = QStandardPaths::findExecutable(QStringLiteral("macbook-terminal-ajustes"));
++    if (aj.isEmpty() || !QProcess::startDetached(aj, {}))
++    {
++        PropertiesDialog p(this);
++        connect(&p, &PropertiesDialog::propertiesChanged, this, &MainWindow::propertiesChanged);
++        p.exec();
++    }
+ }
+ 
+ void MainWindow::propertiesChanged()
+@@ -710,7 +805,6 @@ void MainWindow::propertiesChanged()
+ 
+     m_bookmarksDock->setVisible(Properties::Instance()->useBookmarks
+                                 && Properties::Instance()->bookmarksVisible);
+-    actions[QLatin1String(TOGGLE_BOOKMARKS)]->setVisible(Properties::Instance()->useBookmarks);
+ 
+     if (Properties::Instance()->useBookmarks)
+     {
+@@ -718,6 +812,7 @@ void MainWindow::propertiesChanged()
+     }
+ 
+     onCurrentTitleChanged(consoleTabulator->currentIndex());
++    aplicarEstilo();
+ 
+     setKeepOpen(Properties::Instance()->dropKeepOpen);
+ 
+@@ -844,10 +939,15 @@ bool MainWindow::event(QEvent *event)
+ 
+ void MainWindow::newTerminalWindow()
+ {
++    // Pomar: "Novas janelas abrem com" (Ajustes ▸ Geral): perfil padrão ou o mesmo; pasta de início ou a mesma
+     TerminalConfig cfg;
+-    TermWidgetHolder *ch = consoleTabulator->terminalHolder();
+-    if (ch)
+-        cfg.provideCurrentDirectory(ch->currentTerminal()->impl()->workingDirectory());
++    TermWidgetImpl *t = terminalAtual();
++    if (t && Pomar::novasJanelasMesmoPerfil())
++        cfg.setPerfil(t->perfil());
++    if (t && Pomar::novasJanelasMesmaPasta())
++        cfg.setWorkingDirectory(t->pastaAtual());
++    else
++        cfg.setWorkingDirectory(QDir::homePath());
+ 
+     MainWindow *w = new MainWindow(cfg, false);
+     w->show();
+@@ -891,15 +991,9 @@ void MainWindow::addNewTab(TerminalConfig cfg)
+ 
+ void MainWindow::onCurrentTitleChanged(int index)
+ {
+-    QString title;
+-    QIcon icon;
+-    if (-1 != index)
+-    {
+-        title = consoleTabulator->tabText(index);
+-        icon = consoleTabulator->tabIcon(index);
+-    }
+-    setWindowTitle(title.isEmpty() || !Properties::Instance()->changeWindowTitle ? QStringLiteral("QTerminal") : title);
+-    setWindowIcon(icon.isNull() || !Properties::Instance()->changeWindowIcon ? QIcon::fromTheme(QStringLiteral("utilities-terminal")) : icon);
++    Q_UNUSED(index);
++    atualizarTitulos();
++    setWindowIcon(QIcon::fromTheme(QStringLiteral("utilities-terminal")));
+ }
+ 
+ bool MainWindow::hasMultipleTabs(QAction *)
+@@ -925,7 +1019,7 @@ void MainWindow::updateDisabledActions()
+ {
+     std::function<void(const QList<QAction *> &)> enableActions = [this, &enableActions](const QList<QAction *> &actions) {
+         for (QAction *action : actions) {
+-            if (!action->data().isNull()) {
++            if (action->data().userType() == qMetaTypeId<checkfn>()) {
+                 const checkfn check = action->data().value<checkfn>();
+                 action->setEnabled(check(*this, action));
+             } else if (QMenu *menu = action->menu()) {
+@@ -934,7 +1028,8 @@ void MainWindow::updateDisabledActions()
+         }
+     };
+ 
+-    enableActions(menu_Actions->actions());
++    for (QMenu *m : {menu_File, menu_Edit, menu_Window, menu_Actions})
++        enableActions(m->actions());
+ }
+ 
+ QMap< QString, QAction * >& MainWindow::leaseActions() {
+@@ -962,6 +1057,10 @@ QDBusObjectPath MainWindow::newTab(const QHash<QString,QVariant> &termArgs)
+ {
+     TerminalConfig cfg = TerminalConfig::fromDbus(termArgs);
+     int idx = consoleTabulator->addNewTab(cfg);
++    if (isMinimized())
++        showNormal();
++    raise();
++    activateWindow();
+     return qobject_cast<TermWidgetHolder*>(consoleTabulator->widget(idx))->getDbusPath();
+ }
+ 
+diff --git a/src/mainwindow.h b/src/mainwindow.h
+index 0c53ed5..8c6daf2 100644
+--- a/src/mainwindow.h
++++ b/src/mainwindow.h
+@@ -23,6 +23,8 @@
+ 
+ #include <QMainWindow>
+ #include <QAction>
++#include <QTimer>
++#include <functional>
+ 
+ #include "qxtglobalshortcut.h"
+ #include "terminalconfig.h"
+@@ -30,6 +32,7 @@
+ 
+ 
+ class QToolButton;
++class TermWidgetImpl;
+ 
+ class MainWindow : public QMainWindow, private Ui::mainWindow, public DBusAddressable
+ {
+@@ -44,6 +47,14 @@ public:
+     bool dropMode() { return m_dropMode; }
+     QMap<QString, QAction*> & leaseActions();
+ 
++    // Pomar
++    TermWidgetImpl *terminalAtual();
++    void abrirComando(const QStringList &comando);
++    void novaJanelaComPerfil(const QString &id);
++    void novaAbaComPerfil(const QString &id);
++    void usarPerfil(const QString &id);
++    void atualizarTitulos();
++
+     #ifdef HAVE_QDBUS
+     QDBusObjectPath getActiveTab();
+     QList<QDBusObjectPath> getTabs();
+@@ -53,6 +64,7 @@ public:
+ 
+ protected:
+      bool event(QEvent* event) override;
++     void resizeEvent(QResizeEvent *ev) override;
+ 
+ private:
+     QActionGroup *tabPosition, *scrollBarPosition, *keyboardCursorShape;
+@@ -74,6 +86,15 @@ private:
+     QStringList menubarOrigTexts;
+ 
+     void rebuildActions();
++    // Pomar
++    QAction *acao(const char *name, const QString &texto, const char *atalho, QMenu *menu,
++                  const std::function<void()> &f, const QVariant &data = QVariant());
++    void montarMenus();
++    void ajustarTamanho(int passos);
++    void aplicarEstilo();
++    void exportarTexto();
++    void mostrarAjuda();
++    QTimer m_titulos;
+ 
+     void setup_FileMenu_Actions();
+     void setup_ActionsMenu_Actions();
+@@ -97,10 +118,10 @@ private:
+ public slots:
+     void showHide();
+     void updateDisabledActions();
++    void propertiesChanged();
+ 
+ private slots:
+     void on_consoleTabulator_currentChanged(int);
+-    void propertiesChanged();
+     void actAbout_triggered();
+     void actProperties_triggered();
+     void updateActionGroup(QAction *);
+diff --git a/src/org.lxqt.QTerminal.Process.xml b/src/org.lxqt.QTerminal.Process.xml
+index 7b231c8..0c29f11 100644
+--- a/src/org.lxqt.QTerminal.Process.xml
++++ b/src/org.lxqt.QTerminal.Process.xml
+@@ -15,6 +15,13 @@
+     <method name="isDropMode">
+       <arg name="isDropMode" type="b" direction="out"/>
+     </method>
++    <method name="pomarEstado">
++      <arg name="estado" type="s" direction="out"/>
++    </method>
++    <method name="pomarAcao">
++      <arg name="caminho" type="s" direction="in"/>
++      <arg name="ok" type="b" direction="out"/>
++    </method>
+     <method name="toggleDropdown">
+       <arg name="success" type="b" direction="out"/>
+     </method>
+diff --git a/src/pomar.cpp b/src/pomar.cpp
+new file mode 100644
+index 0000000..da209fb
+--- /dev/null
++++ b/src/pomar.cpp
+@@ -0,0 +1,309 @@
++/***************************************************************************
++ *   Pomar OS: Terminal no estilo do Terminal do Mac (fork do QTerminal).  *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ ***************************************************************************/
++
++#include "pomar.h"
++
++#include <QDir>
++#include <QFile>
++#include <QFileInfo>
++#include <QMap>
++#include <QProcess>
++#include <QDateTime>
++#include <QSettings>
++#include <QStandardPaths>
++#include <QTimer>
++#include <algorithm>
++#include <pwd.h>
++#include <unistd.h>
++
++namespace Pomar
++{
++
++QString dirSistema()
++{
++    const QString e = qEnvironmentVariable("POMAR_TERMINAL_DADOS");
++    if (!e.isEmpty())
++        return e;
++    return QStringLiteral(POMAR_DADOS_DIR);
++}
++
++QString dirUsuario()
++{
++    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/macbook-terminal");
++}
++
++QString arquivoAparencia()
++{
++    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/macbook-aparencia");
++}
++
++static int cursorDe(const QString &v)
++{
++    if (v == QLatin1String("sublinhado"))
++        return 1;
++    if (v == QLatin1String("barra"))
++        return 2;
++    return 0;
++}
++
++static int aoSairDe(const QString &v)
++{
++    if (v == QLatin1String("fechar"))
++        return 0;
++    if (v == QLatin1String("manter"))
++        return 2;
++    return 1;
++}
++
++static Perfil lerPerfil(const QString &arq)
++{
++    QSettings s(arq, QSettings::IniFormat);
++    s.setIniCodec("UTF-8");
++    s.beginGroup(QStringLiteral("Perfil"));
++    Perfil p;
++    p.id = QFileInfo(arq).completeBaseName();
++    p.nome = s.value(QStringLiteral("Nome"), p.id).toString();
++    p.ordem = s.value(QStringLiteral("Ordem"), 50).toInt();
++    p.esquema = s.value(QStringLiteral("Esquema"), QStringLiteral("basico")).toString();
++    p.esquemaEscuro = s.value(QStringLiteral("EsquemaEscuro")).toString();
++    p.fonte = QFont(s.value(QStringLiteral("Fonte"), QStringLiteral("DejaVu Sans Mono")).toString(),
++                    s.value(QStringLiteral("Tamanho"), 11).toInt());
++    p.fonte.setStyleHint(QFont::TypeWriter);
++    p.cursor = cursorDe(s.value(QStringLiteral("Cursor")).toString());
++    p.piscar = s.value(QStringLiteral("Piscar"), false).toBool();
++    p.colunas = qBound(20, s.value(QStringLiteral("Colunas"), 80).toInt(), 500);
++    p.linhas = qBound(5, s.value(QStringLiteral("Linhas"), 24).toInt(), 300);
++    p.aoSair = aoSairDe(s.value(QStringLiteral("AoSair")).toString());
++    p.opacidade = qBound(20, s.value(QStringLiteral("Opacidade"), 100).toInt(), 100);
++    p.negritoBrilhante = s.value(QStringLiteral("NegritoBrilhante"), true).toBool();
++    p.sino = s.value(QStringLiteral("Sino"), true).toBool();
++    return p;
++}
++
++QList<Perfil> perfis()
++{
++    QMap<QString, Perfil> m;
++    for (const QString &d : QStringList{dirSistema() + QStringLiteral("/perfis"), dirUsuario() + QStringLiteral("/perfis")})
++    {
++        const QFileInfoList l = QDir(d).entryInfoList({QStringLiteral("*.perfil")}, QDir::Files);
++        for (const QFileInfo &f : l)
++            m[f.completeBaseName()] = lerPerfil(f.absoluteFilePath());
++    }
++    QList<Perfil> r = m.values();
++    std::sort(r.begin(), r.end(), [](const Perfil &a, const Perfil &b) {
++        return a.ordem != b.ordem ? a.ordem < b.ordem : a.nome.localeAwareCompare(b.nome) < 0;
++    });
++    if (r.isEmpty())
++    {   // sem nenhum arquivo: um Básico mínimo, para o Terminal abrir sempre
++        Perfil p;
++        p.id = QStringLiteral("basico");
++        p.nome = QStringLiteral("Básico");
++        p.esquema = QStringLiteral("basico");
++        p.esquemaEscuro = QStringLiteral("basico-escuro");
++        p.fonte = QFont(QStringLiteral("DejaVu Sans Mono"), 11);
++        r << p;
++    }
++    return r;
++}
++
++static QString escolha(const char *chave, const QString &padrao)
++{
++    QSettings s;
++    return s.value(QStringLiteral("Pomar/") + QLatin1String(chave), padrao).toString();
++}
++
++QString perfilPadrao()
++{
++    return escolha("PerfilPadrao", QStringLiteral("basico"));
++}
++
++QString perfilInicial()
++{
++    const QString p = escolha("PerfilInicial", QString());
++    return p.isEmpty() ? perfilPadrao() : p;
++}
++
++bool novasJanelasMesmoPerfil() { return escolha("NovasJanelasPerfil", QStringLiteral("padrao")) == QLatin1String("mesmo"); }
++bool novasAbasMesmoPerfil()    { return escolha("NovasAbasPerfil", QStringLiteral("mesmo")) == QLatin1String("mesmo"); }
++bool novasJanelasMesmaPasta()  { return escolha("NovasJanelasPasta", QStringLiteral("inicio")) == QLatin1String("mesma"); }
++bool novasAbasMesmaPasta()     { return escolha("NovasAbasPasta", QStringLiteral("mesma")) == QLatin1String("mesma"); }
++
++QStringList comandoShell()
++{
++    const QString c = escolha("Comando", QString()).trimmed();
++    if (escolha("Shell", QStringLiteral("login")) != QLatin1String("comando") || c.isEmpty())
++        return {};
++    return QProcess::splitCommand(c);
++}
++
++Perfil perfil(const QString &id)
++{
++    const QList<Perfil> l = perfis();
++    const QString alvo = id.isEmpty() ? perfilPadrao() : id;
++    for (const Perfil &p : l)
++        if (p.id == alvo)
++            return p;
++    const QString padrao = perfilPadrao();
++    for (const Perfil &p : l)
++        if (p.id == padrao)
++            return p;
++    return l.first();
++}
++
++bool escuro()
++{
++    QString v = qEnvironmentVariable("POMAR_APARENCIA");
++    if (v.isEmpty())
++    {
++        QFile f(arquivoAparencia());
++        if (f.open(QIODevice::ReadOnly))
++            v = QString::fromUtf8(f.readAll()).trimmed();
++    }
++    return v == QLatin1String("escuro");
++}
++
++QString caminhoEsquema(const Perfil &p)
++{
++    const QString nome = (escuro() && !p.esquemaEscuro.isEmpty()) ? p.esquemaEscuro : p.esquema;
++    for (const QString &d : QStringList{dirUsuario(), dirSistema()})
++    {
++        const QString c = d + QStringLiteral("/color-schemes/") + nome + QStringLiteral(".colorscheme");
++        if (QFile::exists(c))
++            return c;
++    }
++    return nome;   // um esquema que o qtermwidget já conhece pelo nome
++}
++
++QString nomeProcesso(int pid)
++{
++    if (pid <= 0)
++        return QString();
++    QFile f(QStringLiteral("/proc/%1/comm").arg(pid));
++    if (!f.open(QIODevice::ReadOnly))
++        return QString();
++    return QString::fromLocal8Bit(f.readAll()).trimmed();
++}
++
++QString pastaProcesso(int pid)
++{
++    if (pid <= 0)
++        return QString();
++    return QFileInfo(QStringLiteral("/proc/%1/cwd").arg(pid)).symLinkTarget();
++}
++
++QString pastaCurta(const QString &pasta)
++{
++    if (pasta.isEmpty())
++        return QString();
++    if (QDir(pasta) == QDir::home())
++        return QStringLiteral("~");
++    if (pasta == QLatin1String("/"))
++        return pasta;
++    return QFileInfo(pasta).fileName();
++}
++
++QString titulo(const QString &usuario, const QString &processo, int colunas, int linhas)
++{
++    // "—" com espaços, como no Mac: "usuario — bash — 80×24"
++    QStringList partes;
++    if (!usuario.isEmpty())
++        partes << usuario;
++    if (!processo.isEmpty())
++        partes << processo;
++    if (colunas > 0 && linhas > 0)
++        partes << QStringLiteral("%1×%2").arg(colunas).arg(linhas);
++    return partes.join(QStringLiteral(" — "));
++}
++
++QString usuario()
++{
++    const struct passwd *pw = getpwuid(getuid());
++    if (pw && pw->pw_name)
++        return QString::fromLocal8Bit(pw->pw_name);
++    return qEnvironmentVariable("USER");
++}
++
++QString escaparCaminho(const QString &caminho)
++{
++    static const QString especiais = QStringLiteral(" !\"#$&'()*,;<>?[\\]^`{|}~");
++    QString r;
++    for (const QChar c : caminho)
++    {
++        if (especiais.contains(c))
++            r += QLatin1Char('\\');
++        r += c;
++    }
++    return r;
++}
++
++QString assinatura(const QString &iniPath)
++{
++    // O que muda a aparência dos terminais: claro/escuro, o .ini e os arquivos dos perfis e esquemas do usuário
++    QStringList r;
++    r << (escuro() ? QStringLiteral("escuro") : QStringLiteral("claro"));
++    auto marca = [&r](const QString &arq) {
++        const QFileInfo f(arq);
++        r << arq + QLatin1Char('@') + QString::number(f.exists() ? f.lastModified().toMSecsSinceEpoch() : 0)
++             + QLatin1Char(':') + QString::number(f.size());
++    };
++    if (!iniPath.isEmpty())
++        marca(iniPath);
++    for (const QString &d : QStringList{dirUsuario() + QStringLiteral("/perfis"), dirUsuario() + QStringLiteral("/color-schemes")})
++    {
++        const QFileInfoList l = QDir(d).entryInfoList(QDir::Files, QDir::Name);
++        for (const QFileInfo &f : l)
++            marca(f.absoluteFilePath());
++    }
++    return r.join(QLatin1Char('|'));
++}
++
++// ---------------------------------------------------------------- vigia
++Vigia *Vigia::instancia()
++{
++    static Vigia *v = new Vigia();
++    return v;
++}
++
++Vigia::Vigia()
++{
++    connect(&m_w, &QFileSystemWatcher::fileChanged, this, [this] { rearmar(); });
++    connect(&m_w, &QFileSystemWatcher::directoryChanged, this, [this] { rearmar(); });
++    rearmar();
++}
++
++void Vigia::vigiar(const QString &iniPath)
++{
++    m_ini = iniPath;
++    rearmar();
++}
++
++void Vigia::rearmar()
++{
++    // Arquivos reescritos (gravação atômica) saem da lista: volta a vigiar tudo e agrupa os avisos
++    const QStringList arqs = {arquivoAparencia(), m_ini};
++    for (const QString &a : arqs)
++        if (!a.isEmpty() && QFile::exists(a) && !m_w.files().contains(a))
++            m_w.addPath(a);
++    QStringList dirs = {QFileInfo(arquivoAparencia()).absolutePath(), dirUsuario() + QStringLiteral("/perfis"),
++                        dirUsuario() + QStringLiteral("/color-schemes")};
++    if (!m_ini.isEmpty())
++        dirs << QFileInfo(m_ini).absolutePath();
++    for (const QString &d : dirs)
++        if (QFileInfo(d).isDir() && !m_w.directories().contains(d))
++            m_w.addPath(d);
++    if (m_pendente)
++        return;
++    m_pendente = true;
++    QTimer::singleShot(300, this, [this] {
++        m_pendente = false;
++        emit mudou();
++    });
++}
++
++}
+diff --git a/src/pomar.h b/src/pomar.h
+new file mode 100644
+index 0000000..03d9145
+--- /dev/null
++++ b/src/pomar.h
+@@ -0,0 +1,91 @@
++/***************************************************************************
++ *   Pomar OS: Terminal no estilo do Terminal do Mac (fork do QTerminal).  *
++ *                                                                         *
++ *   This program is free software; you can redistribute it and/or modify  *
++ *   it under the terms of the GNU General Public License as published by  *
++ *   the Free Software Foundation; either version 2 of the License, or     *
++ *   (at your option) any later version.                                   *
++ ***************************************************************************/
++
++// Perfis (Básico, Pro, Homebrew…), claro/escuro, título "usuário — processo — 80×24" e o vigia dos ajustes.
++//
++// Perfil = arquivo INI "<id>.perfil" (grupo [Perfil]) em /usr/local/share/macbook-terminal/perfis (do sistema)
++// e em ~/.local/share/macbook-terminal/perfis (do usuário: o mesmo id substitui o do sistema).
++// Esquemas de cores: "<nome>.colorscheme" (formato do Konsole) na pasta color-schemes ao lado.
++// Escolhas gerais: grupo [Pomar] do macbook-terminal.ini (QSettings), escritas pelo macbook-terminal-ajustes.
++// Ambiente (testes): POMAR_TERMINAL_DADOS (pasta do sistema), POMAR_APARENCIA (claro|escuro).
++
++#ifndef POMAR_H
++#define POMAR_H
++
++#include <QFont>
++#include <QList>
++#include <QObject>
++#include <QString>
++#include <QStringList>
++#include <QFileSystemWatcher>
++
++struct Perfil
++{
++    QString id;
++    QString nome;
++    int ordem = 50;
++    QString esquema;          // esquema de cores (nome do arquivo sem .colorscheme)
++    QString esquemaEscuro;    // se houver, usado no modo escuro (o Básico segue o claro/escuro)
++    QFont fonte;
++    int cursor = 0;           // 0 bloco, 1 sublinhado, 2 barra vertical (QTermWidget::KeyboardCursorShape)
++    bool piscar = false;
++    int colunas = 80;
++    int linhas = 24;
++    int aoSair = 1;           // 0 fechar a janela, 1 fechar se o shell saiu sem erros, 2 não fechar
++    int opacidade = 100;
++    bool negritoBrilhante = true;
++    bool sino = true;
++};
++
++namespace Pomar
++{
++    QString dirSistema();
++    QString dirUsuario();
++    QString arquivoAparencia();
++
++    QList<Perfil> perfis();                    // ordenados (Ordem, nome)
++    Perfil perfil(const QString &id);          // id vazio ou desconhecido: o padrão
++    QString perfilPadrao();
++    QString perfilInicial();                   // "Ao iniciar, abrir nova janela com o perfil"
++    bool novasJanelasMesmoPerfil();
++    bool novasAbasMesmoPerfil();
++    bool novasJanelasMesmaPasta();
++    bool novasAbasMesmaPasta();
++    QStringList comandoShell();                // vazio: o shell de login do usuário
++
++    bool escuro();
++    QString caminhoEsquema(const Perfil &p);   // caminho do .colorscheme conforme o claro/escuro
++
++    QString nomeProcesso(int pid);             // /proc/<pid>/comm
++    QString pastaProcesso(int pid);            // /proc/<pid>/cwd
++    QString pastaCurta(const QString &pasta);  // "~" para a pasta de início, senão o último nome
++    QString titulo(const QString &usuario, const QString &processo, int colunas, int linhas);
++    QString usuario();
++    QString escaparCaminho(const QString &caminho);  // Meu\ Arquivo.txt (como o arrastar do Mac)
++    QString assinatura(const QString &iniPath);      // muda quando algo que pinta os terminais muda
++
++    // Vigia: aparência, perfis e o .ini. Avisa (agrupado) quando algo muda.
++    class Vigia : public QObject
++    {
++        Q_OBJECT
++    public:
++        static Vigia *instancia();
++        void vigiar(const QString &iniPath);
++    signals:
++        void mudou();
++    private:
++        Vigia();
++        void rearmar();
++        QFileSystemWatcher m_w;
++        QString m_ini;
++        bool m_pendente = false;
++    };
++}
++
++#endif
+diff --git a/src/pomar.qrc b/src/pomar.qrc
+new file mode 100644
+index 0000000..d23ebac
+--- /dev/null
++++ b/src/pomar.qrc
+@@ -0,0 +1,6 @@
++<!DOCTYPE RCC><RCC version="1.0">
++<qresource prefix="/">
++    <file>pomar/fechar-claro.svg</file>
++    <file>pomar/fechar-escuro.svg</file>
++</qresource>
++</RCC>
+diff --git a/src/pomar/fechar-claro.svg b/src/pomar/fechar-claro.svg
+new file mode 100644
+index 0000000..d031020
+--- /dev/null
++++ b/src/pomar/fechar-claro.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M3 3 L9 9 M9 3 L3 9" stroke="#6e6e73" stroke-width="1.4" stroke-linecap="round"/></svg>
+diff --git a/src/pomar/fechar-escuro.svg b/src/pomar/fechar-escuro.svg
+new file mode 100644
+index 0000000..8d9360c
+--- /dev/null
++++ b/src/pomar/fechar-escuro.svg
+@@ -0,0 +1 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 12 12"><path d="M3 3 L9 9 M9 3 L3 9" stroke="#a1a1a6" stroke-width="1.4" stroke-linecap="round"/></svg>
+diff --git a/src/properties.cpp b/src/properties.cpp
+index 841279c..c80c5eb 100644
+--- a/src/properties.cpp
++++ b/src/properties.cpp
+@@ -82,7 +82,7 @@ void Properties::loadSettings()
+     mainWindowState = m_settings->value(QLatin1String("MainWindow/state")).toByteArray();
+ 
+     historyLimited = m_settings->value(QLatin1String("HistoryLimited"), true).toBool();
+-    historyLimitedTo = m_settings->value(QLatin1String("HistoryLimitedTo"), 1000).toUInt();
++    historyLimitedTo = m_settings->value(QLatin1String("HistoryLimitedTo"), 10000).toUInt();
+ 
+     emulation = m_settings->value(QLatin1String("emulation"), QLatin1String("default")).toString();
+ 
+@@ -106,7 +106,7 @@ void Properties::loadSettings()
+     backgroundMode = qBound(0, m_settings->value(QLatin1String("TerminalBackgroundMode"), 0).toInt(), 4);
+ 
+     /* default to Right. see qtermwidget.h */
+-    scrollBarPos = m_settings->value(QLatin1String("ScrollbarPosition"), 2).toInt();
++    scrollBarPos = m_settings->value(QLatin1String("ScrollbarPosition"), 0).toInt();   // Pomar: sem barra fixa (o Mac só mostra ao rolar)
+     /* default to North. I'd prefer South but North is standard (they say) */
+     tabsPos = m_settings->value(QLatin1String("TabsPosition"), 0).toInt();
+     /* default to BlockCursor */
+@@ -125,7 +125,7 @@ void Properties::loadSettings()
+ 
+     /* toggles */
+     borderless = m_settings->value(QLatin1String("Borderless"), false).toBool();
+-    tabBarless = m_settings->value(QLatin1String("TabBarless"), false).toBool();
++    tabBarless = m_settings->value(QLatin1String("TabBarless"), true).toBool();   // Pomar: barra de abas só com 2+ abas
+     menuVisible = m_settings->value(QLatin1String("MenuVisible"), true).toBool();
+     boldIntense = m_settings->value(QLatin1String("BoldIntense"), true).toBool();
+     noMenubarAccel = m_settings->value(QLatin1String("NoMenubarAccel"), true).toBool();
+@@ -134,7 +134,7 @@ void Properties::loadSettings()
+     savePosOnExit = m_settings->value(QLatin1String("SavePosOnExit"), true).toBool();
+     useCWD = m_settings->value(QLatin1String("UseCWD"), true).toBool();
+     m_openNewTabRightToActiveTab = m_settings->value(QLatin1String("OpenNewTabRightToActiveTab"), false).toBool();
+-    audibleBell = m_settings->value(QLatin1String("AudibleBell"), false).toBool();
++    audibleBell = m_settings->value(QLatin1String("AudibleBell"), true).toBool();
+     term = m_settings->value(QLatin1String("Term"), QLatin1String("xterm-256color")).toString();
+     handleHistoryCommand = m_settings->value(QLatin1String("HandleHistory")).toString();
+ 
+@@ -167,6 +167,41 @@ void Properties::loadSettings()
+     swapMouseButtons2and3 = m_settings->value(QLatin1String("SwapMouseButtons2and3"), false).toBool();
+ 
+     prefDialogSize = m_settings->value(QLatin1String("PrefDialogSize")).toSize();
++
++    // Pomar: comportamento fixo do Terminal do Mac (não aparece nos Ajustes; o .ini antigo não muda isso)
++    highlightCurrentTerminal = false;
++    showTerminalSizeHint = true;
++    hideTabBarWithOneTab = true;
++    fixedTabWidth = false;
++    showCloseTabButton = true;
++    askOnExit = false;            // a pergunta é a nossa: só com processos rodando (MainWindow::closeEvent)
++    saveSizeOnExit = false;       // cada janela nova abre com colunas × linhas do perfil
++    savePosOnExit = false;
++    windowMaximized = false;
++    menuVisible = true;           // o menu vai para a barra global
++    noMenubarAccel = true;
++    tabsPos = 0;
++    borderless = false;
++    useCWD = true;
++    terminalsPreset = 0;
++    useBookmarks = false;
++    changeWindowTitle = true;
++    changeWindowIcon = false;
++    swapMouseButtons2and3 = false;
++    m_openNewTabRightToActiveTab = false;
++    if (terminalMargin < 2)
++        terminalMargin = 4;
++}
++
++void Properties::reload()
++{
++    m_settings->sync();
++    loadSettings();
++}
++
++QString Properties::settingsFile() const
++{
++    return m_settings->fileName();
+ }
+ 
+ void Properties::saveSettings()
+@@ -180,21 +215,8 @@ void Properties::saveSettings()
+     //Clobber legacy setting
+     m_settings->remove(QLatin1String("font"));
+ 
+-    m_settings->beginGroup(QLatin1String("Shortcuts"));
+-    MainWindow *mainWindow = QTerminalApp::Instance()->getWindowList()[0];
+-    assert(mainWindow != nullptr);
+-
+-    QMapIterator< QString, QAction * > it(mainWindow->leaseActions());
+-    while( it.hasNext() )
+-    {
+-        it.next();
+-        QStringList sequenceStrings;
+-        const auto shortcuts = it.value()->shortcuts();
+-        for (const QKeySequence &shortcut : shortcuts)
+-            sequenceStrings.append(shortcut.toString());
+-        m_settings->setValue(it.key(), sequenceStrings.join(QLatin1Char('|')));
+-    }
+-    m_settings->endGroup();
++    // Pomar: os atalhos não são gravados (os do Terminal do Mac valem mesmo depois de uma atualização);
++    // quem quiser mudar um escreve no grupo [Shortcuts] do .ini.
+ 
+     m_settings->setValue(QLatin1String("MainWindow/size"), mainWindowSize);
+     m_settings->setValue(QLatin1String("MainWindow/fixedSize"), fixedWindowSize);
+diff --git a/src/properties.h b/src/properties.h
+index 9687295..13f8c8f 100644
+--- a/src/properties.h
++++ b/src/properties.h
+@@ -39,6 +39,8 @@ class Properties
+         QFont defaultFont();
+         void saveSettings();
+         void loadSettings();
++        void reload();                  // Pomar: relê o .ini (gravado pelo macbook-terminal-ajustes)
++        QString settingsFile() const;
+         void migrate_settings();
+         QString configDir() const;
+ 
+diff --git a/src/qterminalapp.h b/src/qterminalapp.h
+index 5d09ad4..0ef3e04 100644
+--- a/src/qterminalapp.h
++++ b/src/qterminalapp.h
+@@ -26,6 +26,9 @@ public:
+ 
+     #ifdef HAVE_QDBUS
+     void registerOnDbus();
++    QString pomarEstado();   // Pomar (testes): as janelas em JSON
++    bool pomarAcao(const QString &caminho);   // Pomar (testes): aciona um item do menu, "Shell/Usar Perfil/Pro"
++    bool usarInstanciaAberta(const QString &workdir, const QStringList &shell, const QString &perfil, bool aba);
+     QList<QDBusObjectPath> getWindows();
+     QDBusObjectPath newWindow(const QHash<QString,QVariant> &termArgs);
+     QDBusObjectPath getActiveWindow();
+diff --git a/src/tabbar.cpp b/src/tabbar.cpp
+index 16c1e0d..e20f742 100644
+--- a/src/tabbar.cpp
++++ b/src/tabbar.cpp
+@@ -17,6 +17,7 @@
+  ***************************************************************************/
+ 
+ #include "tabbar.h"
++#include <QWidget>
+ 
+ TabBar::TabBar(QWidget *parent)
+     : QTabBar(parent),
+@@ -26,10 +27,10 @@ TabBar::TabBar(QWidget *parent)
+     // To make the selected tab text bold, first give a bold font to the tabbar
+     // for QStyle::sizeFromContents(QStyle::CT_TabBarTab, ...) to make room
+     // for the bold text, and then, set the non-selected tab text to normal.
+-    QFont f = font();
+-    f.setBold(true);
+-    setFont(f);
+-    setStyleSheet(QStringLiteral("QTabBar::tab:!selected { font-weight: normal; }"));
++    // Pomar: abas da mesma largura ocupando a barra toda, texto centralizado sem negrito (Terminal do Mac)
++    setExpanding(true);
++    setDrawBase(false);
++    setElideMode(Qt::ElideMiddle);
+ }
+ 
+ void TabBar::setFixedWidth(bool fixedWidth)
+@@ -53,6 +54,15 @@ QSize TabBar::tabSizeHint(int index) const
+ {
+     QSize size = QTabBar::tabSizeHint(index);
+ 
++    // Pomar: as abas dividem a largura toda da barra (menos o botão "+"), como no Terminal do Mac
++    if (!mFixedWidth && count() > 0 && parentWidget()) {
++        const QWidget *mais = parentWidget()->findChild<QWidget*>(QStringLiteral("pomarNovaAba"));
++        const int livre = parentWidget()->width() - (mais && mais->isVisible() ? mais->sizeHint().width() : 0);
++        const int w = livre / count();
++        if (w > 60)
++            size.setWidth(index == count() - 1 ? livre - w * (count() - 1) : w);
++    }
++
+     // If the width is fixed, use that for the width hint
+     if (mFixedWidth) {
+         if (shape() == QTabBar::RoundedEast || shape() == QTabBar::TriangularEast
+diff --git a/src/tabwidget.cpp b/src/tabwidget.cpp
+index 31bbc41..395adb2 100644
+--- a/src/tabwidget.cpp
++++ b/src/tabwidget.cpp
+@@ -30,6 +30,12 @@
+ #include "properties.h"
+ #include "qterminalapp.h"
+ #include "tab-switcher.h"
++#include "termwidget.h"
++#include "pomar.h"
++#include <QMessageBox>
++#include <QPushButton>
++#include <QToolButton>
++#include <QDir>
+ 
+ 
+ #define TAB_INDEX_PROPERTY "tab_index"
+@@ -61,6 +67,20 @@ TabWidget::TabWidget(QWidget* parent) : QTabWidget(parent), tabNumerator(0), mTa
+     connect(this, &TabWidget::tabTitleColorChangeRequested, this, &TabWidget::setTitleColor);
+     connect(mSwitcher.data(), &TabSwitcher::activateTab, this, &TabWidget::switchTab);
+     connect(this, &TabWidget::currentChanged, this, &TabWidget::onCurrentChanged);
++
++    // Pomar: botão "+" no fim da barra de abas (Terminal do Mac)
++    auto *mais = new QToolButton(this);
++    mais->setObjectName(QStringLiteral("pomarNovaAba"));
++    mais->setText(QStringLiteral("+"));
++    mais->setToolTip(tr("Nova Aba"));
++    mais->setAutoRaise(true);
++    mais->setFocusPolicy(Qt::NoFocus);
++    connect(mais, &QToolButton::clicked, this, [this] {
++        TerminalConfig cfg;
++        addNewTab(cfg);
++    });
++    setCornerWidget(mais, Qt::TopRightCorner);
++    mNewTabButton = mais;
+ }
+ 
+ TabWidget::~TabWidget()
+@@ -81,7 +101,15 @@ int TabWidget::addNewTab(TerminalConfig config)
+ 
+     TermWidgetHolder *ch = terminalHolder();
+     if (ch)
+-        config.provideCurrentDirectory(ch->currentTerminal()->impl()->workingDirectory());
++    {
++        // Pomar: "Novas abas abrem com" (Ajustes ▸ Geral): mesmo perfil/pasta ou os padrões
++        TermWidgetImpl *atual = ch->currentTerminal()->impl();
++        config.provideCurrentDirectory(atual->pastaAtual());
++        if (config.getPerfil().isEmpty() && Pomar::novasAbasMesmoPerfil())
++            config.setPerfil(atual->perfil());
++        if (!Pomar::novasAbasMesmaPasta() && config.getWorkingDirectory().isEmpty())
++            config.setWorkingDirectory(QDir::homePath());
++    }
+ 
+     TermWidgetHolder *console = new TermWidgetHolder(config, this);
+     console->setWindowTitle(label);
+@@ -177,6 +205,10 @@ void TabWidget::updateTabIndices()
+ 
+ void TabWidget::onTermTitleChanged(const QString& title, const QString& icon)
+ {
++    // Pomar: o título que o shell manda (OSC 0/2) não muda a aba; a janela monta "pasta — processo"
++    Q_UNUSED(title);
++    Q_UNUSED(icon);
++    return;
+     TermWidgetHolder * console = qobject_cast<TermWidgetHolder*>(sender());
+     const bool custom_name = console->property(TAB_CUSTOM_NAME_PROPERTY).toBool();
+     if (!custom_name)
+@@ -246,25 +278,57 @@ void TabWidget::contextMenuEvent(QContextMenuEvent *event)
+         return;
+     }
+ 
++    // Pomar: menu da aba como no Mac
+     QMenu menu(this);
+-    QMap< QString, QAction * > actions = findParent<MainWindow>(this)->leaseActions();
+-
+-    QAction *close = menu.addAction(QIcon::fromTheme(QStringLiteral("document-close")), tr("Close session"));
+-    QAction *rename = menu.addAction(actions[QLatin1String(RENAME_SESSION)]->text());
+-    QAction *changeColor = menu.addAction(QIcon::fromTheme(QStringLiteral("color-management")), tr("Change title color"));
+-    rename->setShortcut(actions[QLatin1String(RENAME_SESSION)]->shortcut());
+-    rename->blockSignals(true);
++    QAction *close = menu.addAction(tr("Fechar Aba"));
++    QAction *others = menu.addAction(tr("Fechar Outras Abas"));
++    others->setEnabled(count() > 1);
++    menu.addSeparator();
++    QAction *rename = menu.addAction(tr("Renomear Aba…"));
+ 
+     QAction *action = menu.exec(event->globalPos());
+     if (action == close) {
+-        emit tabCloseRequested(tabIndex);
++        if (confirmarFechar(tabIndex))
++            removeTab(tabIndex);
++    } else if (action == others) {
++        closeOtherTabs(tabIndex);
+     } else if (action == rename) {
+         emit tabRenameRequested(tabIndex);
+-    } else if (action == changeColor) {
+-        emit tabTitleColorChangeRequested(tabIndex);
+     }
+ }
+ 
++void TabWidget::closeOtherTabs(int index)
++{
++    QWidget *fica = widget(index);
++    for (int i = count() - 1; i >= 0; --i)
++        if (widget(i) != fica && confirmarFechar(i))
++            removeTab(i);
++}
++
++bool TabWidget::confirmarFechar(int index)
++{
++    // Como o Mac: só pergunta se há um programa rodando além do shell
++    QWidget *w = widget(index);
++    if (!w)
++        return true;
++    QStringList procs;
++    const auto termos = w->findChildren<TermWidget*>();
++    for (TermWidget *t : termos)
++        if (t->impl()->temProcessoRodando())
++            procs << t->impl()->processo();
++    if (procs.isEmpty())
++        return true;
++    QMessageBox box(QMessageBox::Warning, tr("Terminal"),
++                    tr("Deseja encerrar os processos nesta aba?"), QMessageBox::NoButton, this);
++    box.setInformativeText(tr("Fechar esta aba encerrará os processos em execução nela: %1.")
++                               .arg(procs.join(QStringLiteral(", "))));
++    QPushButton *encerrar = box.addButton(tr("Encerrar"), QMessageBox::AcceptRole);
++    box.addButton(tr("Cancelar"), QMessageBox::RejectRole);
++    box.setDefaultButton(encerrar);
++    box.exec();
++    return box.clickedButton() == encerrar;
++}
++
+ bool TabWidget::eventFilter(QObject *obj, QEvent *event)
+ {
+     QMouseEvent *e = reinterpret_cast<QMouseEvent*>(event);
+@@ -384,7 +448,8 @@ void TabWidget::removeCurrentTab()
+ //                    QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes)
+ //    {
+     if (count() > 1) {
+-        removeTab(currentIndex());
++        if (confirmarFechar(currentIndex()))
++            removeTab(currentIndex());
+     } else {
+         emit closeLastTabNotification();
+     }
+@@ -588,8 +653,16 @@ void TabWidget::preset4Terminals()
+ 
+ void TabWidget::showHideTabBar()
+ {
+-    if (Properties::Instance()->tabBarless)
+-        tabBar()->setVisible(false);
+-    else
+-        tabBar()->setVisible(!Properties::Instance()->hideTabBarWithOneTab || count() > 1);
++    // Pomar: a barra aparece com duas abas ou mais, ou quando o usuário pede (Visualizar ▸ Mostrar Barra de Abas)
++    const bool mostrar = !Properties::Instance()->tabBarless || count() > 1;
++    tabBar()->setVisible(mostrar);
++    if (mNewTabButton)
++        mNewTabButton->setVisible(mostrar);
++    if (mTabBarShown != int(mostrar))
++    {
++        const bool primeira = mTabBarShown == -1;
++        mTabBarShown = mostrar;
++        if (!primeira)
++            emit tabBarShown(mostrar, tabBar()->sizeHint().height());
++    }
+ }
+diff --git a/src/tabwidget.h b/src/tabwidget.h
+index 2be6248..56ccac9 100644
+--- a/src/tabwidget.h
++++ b/src/tabwidget.h
+@@ -97,7 +97,12 @@ public slots:
+ 
+     void switchToNext();
+     void switchToPrev();
++    // Pomar
++    void closeOtherTabs(int index);
++    bool confirmarFechar(int index);   // pergunta se há programas rodando na aba
++
+ signals:
++    void tabBarShown(bool shown, int height);   // Pomar: a janela cresce/encolhe como no Mac
+     void closeLastTabNotification();
+     void tabRenameRequested(int);
+     void tabTitleColorChangeRequested(int);
+@@ -128,6 +133,8 @@ private:
+     QList<QWidget*> mHistory;
+ 
+     QMetaObject::Connection mFocusConnection;
++    QWidget *mNewTabButton = nullptr;
++    int mTabBarShown = -1;
+ };
+ 
+ #endif
+diff --git a/src/terminalconfig.cpp b/src/terminalconfig.cpp
+index 1497a29..f4be763 100644
+--- a/src/terminalconfig.cpp
++++ b/src/terminalconfig.cpp
+@@ -5,6 +5,7 @@
+ 
+ #include "qterminalapp.h"
+ #include "terminalconfig.h"
++#include "pomar.h"
+ #include "properties.h"
+ #include "termwidget.h"
+ 
+@@ -21,7 +22,8 @@ TerminalConfig::TerminalConfig()
+ TerminalConfig::TerminalConfig(const TerminalConfig &cfg)
+     : m_currentDirectory(cfg.m_currentDirectory),
+       m_workingDirectory(cfg.m_workingDirectory),
+-      m_shell(cfg.m_shell) {}
++      m_shell(cfg.m_shell),
++      m_perfil(cfg.m_perfil) {}
+ 
+ QString TerminalConfig::getWorkingDirectory()
+ {
+@@ -38,6 +40,9 @@ QStringList TerminalConfig::getShell()
+         return m_shell;
+     if (!Properties::Instance()->shell.isEmpty())
+         return Properties::Instance()->shell;
++    const QStringList pomar = Pomar::comandoShell();
++    if (!pomar.isEmpty())
++        return pomar;
+     QByteArray envShell = qgetenv("SHELL");
+     if (envShell.constData() != nullptr)
+     {
+@@ -69,6 +74,7 @@ void TerminalConfig::provideCurrentDirectory(const QString &val)
+ 
+ #define DBUS_ARG_WORKDIR "workingDirectory"
+ #define DBUS_ARG_SHELL "shell"
++#define DBUS_ARG_PERFIL "perfil"
+ 
+ TerminalConfig TerminalConfig::fromDbus(const QHash<QString,QVariant> &termArgsConst, TermWidget *toSplit)
+ {
+@@ -105,7 +111,11 @@ TerminalConfig TerminalConfig::fromDbus(const QHash<QString,QVariant> &termArgs)
+     if (termArgs.contains(QLatin1String(DBUS_ARG_SHELL))) {
+         shell = variantToStringList(termArgs[QLatin1String(DBUS_ARG_SHELL)], shell);
+     }
+-    return TerminalConfig(wdir, shell);
++    TerminalConfig cfg(wdir, shell);
++    QString perfil;
++    if (termArgs.contains(QLatin1String(DBUS_ARG_PERFIL)))
++        cfg.setPerfil(variantToString(termArgs[QLatin1String(DBUS_ARG_PERFIL)], perfil));
++    return cfg;
+ }
+ 
+ #endif
+diff --git a/src/terminalconfig.h b/src/terminalconfig.h
+index 4afd18f..f77410a 100644
+--- a/src/terminalconfig.h
++++ b/src/terminalconfig.h
+@@ -21,6 +21,9 @@ class TerminalConfig
+         void setWorkingDirectory(const QString &val);
+         void setShell(const QStringList &val);
+         void provideCurrentDirectory(const QString &val);
++        // Pomar: perfil do terminal novo (vazio: o perfil padrão)
++        QString getPerfil() const { return m_perfil; }
++        void setPerfil(const QString &val) { m_perfil = val; }
+ 
+         #ifdef HAVE_QDBUS
+         static TerminalConfig fromDbus(const QHash<QString,QVariant> &termArgs);
+@@ -33,6 +36,7 @@ class TerminalConfig
+     	QString m_currentDirectory;
+     	QString m_workingDirectory;
+         QStringList m_shell;
++        QString m_perfil;
+ };
+ 
+ #endif
+diff --git a/src/termwidget.cpp b/src/termwidget.cpp
+index 309b384..f39882d 100644
+--- a/src/termwidget.cpp
++++ b/src/termwidget.cpp
+@@ -40,6 +40,12 @@
+ #include "config.h"
+ #include "properties.h"
+ #include "qterminalapp.h"
++#include "pomar.h"
++#include <QDateTime>
++#include <QTimer>
++#include <QUrl>
++#include <QProcess>
++#include <QStandardPaths>
+ 
+ static int TermWidgetCount = 0;
+ 
+@@ -57,6 +63,7 @@ TermWidgetImpl::TermWidgetImpl(TerminalConfig &cfg, QWidget * parent)
+     setFlowControlEnabled(FLOW_CONTROL_ENABLED);
+     setFlowControlWarningEnabled(FLOW_CONTROL_WARNING_ENABLED);
+ 
++    m_perfil = Pomar::perfil(cfg.getPerfil()).id;
+     propertiesChanged();
+ 
+     setWorkingDirectory(cfg.getWorkingDirectory());
+@@ -70,7 +77,10 @@ TermWidgetImpl::TermWidgetImpl(TerminalConfig &cfg, QWidget * parent)
+             setArgs(shell);
+     }
+ 
+-    setEnvironment(QStringList(QStringLiteral("TERM=%1").arg(Properties::Instance()->term)));
++    // Pomar: TERM_PROGRAM como o Terminal do Mac exporta (Apple_Terminal); aqui, o nome do Pomar
++    setEnvironment(QStringList{QStringLiteral("TERM=%1").arg(Properties::Instance()->term),
++                               QStringLiteral("TERM_PROGRAM=Pomar_Terminal"),
++                               QStringLiteral("COLORTERM=truecolor")});
+ 
+     setMotionAfterPasting(Properties::Instance()->m_motionAfterPaste);
+     disableBracketedPasteMode(Properties::Instance()->m_disableBracketedPasteMode);
+@@ -105,9 +115,12 @@ TermWidgetImpl::~TermWidgetImpl()
+ 
+ void TermWidgetImpl::propertiesChanged()
+ {
++    // Pomar: cores, fonte, cursor e opacidade vêm do perfil deste terminal (o Básico segue o claro/escuro)
++    const Perfil p = Pomar::perfil(m_perfil);
+     setMargin(Properties::Instance()->terminalMargin);
+-    setColorScheme(Properties::Instance()->colorScheme);
+-    setTerminalFont(Properties::Instance()->font);
++    setColorScheme(Pomar::caminhoEsquema(p));
++    if (getTerminalFont().family() != p.fonte.family() || !property("pomarZoom").toBool())
++        setTerminalFont(p.fonte);
+     setMotionAfterPasting(Properties::Instance()->m_motionAfterPaste);
+     disableBracketedPasteMode(Properties::Instance()->m_disableBracketedPasteMode);
+     setConfirmMultilinePaste(Properties::Instance()->confirmMultilinePaste);
+@@ -125,12 +138,12 @@ void TermWidgetImpl::propertiesChanged()
+     }
+ 
+     setKeyBindings(Properties::Instance()->emulation);
+-    setTerminalOpacity(1.0 - Properties::Instance()->termTransparency/100.0);
++    setTerminalOpacity(p.opacidade / 100.0);
+     setTerminalBackgroundImage(Properties::Instance()->backgroundImage);
+     setTerminalBackgroundMode(Properties::Instance()->backgroundMode);
+     setBidiEnabled(Properties::Instance()->enabledBidiSupport);
+     setDrawLineChars(!Properties::Instance()->useFontBoxDrawingChars);
+-    setBoldIntense(Properties::Instance()->boldIntense);
++    setBoldIntense(p.negritoBrilhante);
+ 
+     /* be consequent with qtermwidget.h here */
+     switch(Properties::Instance()->scrollBarPos) {
+@@ -146,7 +159,7 @@ void TermWidgetImpl::propertiesChanged()
+         break;
+     }
+ 
+-    switch(Properties::Instance()->keyboardCursorShape) {
++    switch(p.cursor) {
+     case 1:
+         setKeyboardCursorShape(QTermWidget::KeyboardCursorShape::UnderlineCursor);
+         break;
+@@ -158,12 +171,61 @@ void TermWidgetImpl::propertiesChanged()
+         setKeyboardCursorShape(QTermWidget::KeyboardCursorShape::BlockCursor);
+         break;
+     }
++    setBlinkingCursor(p.piscar);
+ 
+     update();
+ }
+ 
++void TermWidgetImpl::setPerfil(const QString &id)
++{
++    m_perfil = Pomar::perfil(id).id;
++    setProperty("pomarZoom", false);
++    propertiesChanged();
++}
++
++QString TermWidgetImpl::processo()
++{
++    if (m_terminou)
++        return QString();
++    int pid = getForegroundProcessId();
++    if (pid <= 0)
++        pid = getShellPID();
++    return Pomar::nomeProcesso(pid);
++}
++
++QString TermWidgetImpl::pastaAtual()
++{
++    if (m_terminou)
++        return QString();
++    const QString p = Pomar::pastaProcesso(getForegroundProcessId());
++    return p.isEmpty() ? workingDirectory() : p;
++}
++
++bool TermWidgetImpl::temProcessoRodando()
++{
++    if (m_terminou)
++        return false;
++    const int fg = getForegroundProcessId();
++    return fg > 0 && fg != getShellPID();
++}
++
++void TermWidgetImpl::limparAteOInicio()
++{
++    // Como o ⌘K do Mac: some o histórico e a tela, e o prompt atual (com o que já foi digitado) vai para o alto.
++    // Com um programa em primeiro plano, a tela é zerada como antes.
++    if (m_terminou || temProcessoRodando())
++    {
++        clear();
++        return;
++    }
++    clearHistory();
++    sendText(QStringLiteral("\x0c"));   // ⌃L: o próprio shell limpa e redesenha o prompt
++    QTimer::singleShot(150, this, [this] { clearHistory(); });
++}
++
+ void TermWidgetImpl::customContextMenuCall(const QPoint & pos)
+ {
++    // Pomar: o menu do botão direito do Terminal do Mac
+     auto mainWindow = findParent<MainWindow>(this);
+     if (mainWindow == nullptr)
+     {
+@@ -172,38 +234,48 @@ void TermWidgetImpl::customContextMenuCall(const QPoint & pos)
+     QMenu menu(mainWindow);
+     QMap<QString, QAction*> actions = mainWindow->leaseActions();
+ 
+-    QList<QAction*> extraActions = filterActions(pos);
++    const QList<QAction*> extraActions = filterActions(pos);   // "Abrir Link", "Copiar Endereço do Link"
+     for (auto& action : extraActions)
+-    {
+         menu.addAction(action);
+-    }
+-
+-    if (!actions.isEmpty())
+-    {
++    if (!extraActions.isEmpty())
+         menu.addSeparator();
+-    }
+ 
++    const QString sel = selectedText(false).trimmed();
+     menu.addAction(actions[QStringLiteral(COPY_SELECTION)]);
++    actions[QStringLiteral(COPY_SELECTION)]->setEnabled(!sel.isEmpty());
+     menu.addAction(actions[QStringLiteral(PASTE_CLIPBOARD)]);
+-    menu.addAction(actions[QStringLiteral(PASTE_SELECTION)]);
+-    menu.addAction(actions[QStringLiteral(ZOOM_IN)]);
+-    menu.addAction(actions[QStringLiteral(ZOOM_OUT)]);
+-    menu.addAction(actions[QStringLiteral(ZOOM_RESET)]);
++    menu.addAction(actions[QStringLiteral(SELECT_ALL)]);
++    if (!sel.isEmpty() && sel.length() < 200)
++    {
++        menu.addSeparator();
++        const QString curto = sel.length() > 30 ? sel.left(28) + QStringLiteral("…") : sel;
++        menu.addAction(tr("Pesquisar com o Google por “%1”").arg(curto), this, [sel] {
++            QDesktopServices::openUrl(QUrl(QStringLiteral("https://www.google.com/search?q=")
++                                           + QString::fromLatin1(QUrl::toPercentEncoding(sel))));
++        });
++        menu.addAction(tr("Abrir Manual de “%1”").arg(curto), this, [this, sel] {
++            // como o "Abrir página man" do Mac: num terminal novo
++            auto w = findParent<MainWindow>(this);
++            if (w)
++                w->abrirComando(QStringList{QStringLiteral("man"), sel.section(QLatin1Char(' '), 0, 0)});
++        });
++    }
+     menu.addSeparator();
+     menu.addAction(actions[QStringLiteral(CLEAR_TERMINAL)]);
+-    menu.addAction(actions[QStringLiteral(SPLIT_HORIZONTAL)]);
+-    menu.addAction(actions[QStringLiteral(SPLIT_VERTICAL)]);
+-    // warning TODO/FIXME: disable the action when there is only one terminal
++    menu.addSeparator();
++    menu.addAction(actions[QStringLiteral(SPLIT_PANE)]);
+     menu.addAction(actions[QStringLiteral(SUB_COLLAPSE)]);
++    actions[QStringLiteral(SUB_COLLAPSE)]->setEnabled(
++        mainWindow->findChildren<TermWidget*>().count() > 1);
+     menu.addSeparator();
+-    menu.addAction(actions[QStringLiteral(TOGGLE_MENU)]);
+-    menu.addAction(actions[QStringLiteral(HIDE_WINDOW_BORDERS)]);
+     menu.addAction(actions[QStringLiteral(PREFERENCES)]);
+     menu.exec(mapToGlobal(pos));
++    actions[QStringLiteral(COPY_SELECTION)]->setEnabled(true);
+ }
+ 
+ void TermWidgetImpl::zoomIn()
+ {
++    setProperty("pomarZoom", true);
+     QTermWidget::zoomIn();
+ // note: do not save zoom here due the #74 Zoom reset option resets font back to Monospace
+ //    Properties::Instance()->font = getTerminalFont();
+@@ -212,6 +284,7 @@ void TermWidgetImpl::zoomIn()
+ 
+ void TermWidgetImpl::zoomOut()
+ {
++    setProperty("pomarZoom", true);
+     QTermWidget::zoomOut();
+ // note: do not save zoom here due the #74 Zoom reset option resets font back to Monospace
+ //    Properties::Instance()->font = getTerminalFont();
+@@ -222,7 +295,8 @@ void TermWidgetImpl::zoomReset()
+ {
+ // note: do not save zoom here due the #74 Zoom reset option resets font back to Monospace
+ //    Properties::Instance()->font = Properties::Instance()->font;
+-    setTerminalFont(Properties::Instance()->font);
++    setProperty("pomarZoom", false);
++    setTerminalFont(Pomar::perfil(m_perfil).fonte);
+ //    Properties::Instance()->saveSettings();
+ }
+ 
+@@ -233,18 +307,24 @@ void TermWidgetImpl::activateUrl(const QUrl & url, bool fromContextMenu) {
+ }
+ 
+ void TermWidgetImpl::bell() {
+-    if (Properties::Instance()->audibleBell) {
++    // Pomar: o sino toca o som de alerta do sistema (Ajustes ▸ Som), como no Mac; no máximo um a cada 0,3 s
++    if (!Properties::Instance()->audibleBell || !Pomar::perfil(m_perfil).sino)
++        return;
++    const qint64 agora = QDateTime::currentMSecsSinceEpoch();
++    if (agora - m_ultimoSino < 300)
++        return;
++    m_ultimoSino = agora;
++    const QString sino = QStandardPaths::findExecutable(QStringLiteral("macbook-terminal-sino"));
++    if (!sino.isEmpty() && QProcess::startDetached(sino, {}))
++        return;
+ #ifdef HAVE_LIBCANBERRA
+-        if (!libcanberra_context) {
+-            ca_context_create (&libcanberra_context);
+-        }
+-        ca_context_play (libcanberra_context, 0,
+-                         CA_PROP_EVENT_ID, "bell-terminal",
+-                         NULL);
+-#else
+-        qWarning() << "Bell! But QTerminal is not built with libcanberra, so there's no sound.";
+-#endif
++    if (!libcanberra_context) {
++        ca_context_create (&libcanberra_context);
+     }
++    ca_context_play (libcanberra_context, 0,
++                     CA_PROP_EVENT_ID, "bell-terminal",
++                     NULL);
++#endif
+ }
+ 
+ bool TermWidget::eventFilter(QObject * /*obj*/, QEvent * ev)
+diff --git a/src/termwidget.h b/src/termwidget.h
+index 75600b7..a5b6c3b 100644
+--- a/src/termwidget.h
++++ b/src/termwidget.h
+@@ -42,6 +42,16 @@ class TermWidgetImpl : public QTermWidget
+         virtual ~TermWidgetImpl();
+         void propertiesChanged();
+ 
++        // Pomar: perfil deste terminal (Básico, Pro…), processo em primeiro plano e o "Limpar até o Início"
++        QString perfil() const { return m_perfil; }
++        void setPerfil(const QString &id);
++        QString processo();          // nome do processo em primeiro plano ("bash", "vim"…)
++        QString pastaAtual();        // pasta do processo em primeiro plano
++        bool temProcessoRodando();   // há um programa além do shell
++        bool terminou() const { return m_terminou; }
++        void marcarTerminado() { m_terminou = true; }
++        void limparAteOInicio();
++
+     signals:
+         void renameSession();
+         void removeCurrentSession();
+@@ -60,6 +70,9 @@ class TermWidgetImpl : public QTermWidget
+ #ifdef HAVE_LIBCANBERRA
+         ca_context* libcanberra_context;
+ #endif
++        QString m_perfil;
++        bool m_terminou = false;
++        qint64 m_ultimoSino = 0;
+ };
+ 
+ 
+diff --git a/src/termwidgetholder.cpp b/src/termwidgetholder.cpp
+index 95c556c..f9ab744 100644
+--- a/src/termwidgetholder.cpp
++++ b/src/termwidgetholder.cpp
+@@ -30,6 +30,7 @@
+ #include "termwidgetholder.h"
+ #include "termwidget.h"
+ #include "properties.h"
++#include "pomar.h"
+ #include <cassert>
+ #include <climits>
+ #include <algorithm>
+@@ -344,7 +345,9 @@ TermWidget * TermWidgetHolder::split(TermWidget *term, Qt::Orientation orientati
+     s->setFocusPolicy(Qt::NoFocus);
+     s->insertWidget(0, term);
+ 
+-    cfg.provideCurrentDirectory(term->impl()->workingDirectory());
++    cfg.provideCurrentDirectory(term->impl()->pastaAtual());
++    if (cfg.getPerfil().isEmpty())
++        cfg.setPerfil(term->impl()->perfil());
+ 
+     TermWidget * w = newTerm(cfg);
+     s->insertWidget(1, w);
+@@ -401,6 +404,15 @@ void TermWidgetHolder::handle_finished()
+     {
+         qFatal("TermWidgetHolder::handle_finished: Unknown object to handle");
+     }
++    // Pomar: "Ao sair do shell" do perfil — fechar, fechar se saiu sem erros, ou não fechar ("[Processo concluído]")
++    const Perfil p = Pomar::perfil(w->impl()->perfil());
++    const bool manter = p.aoSair == 2 || (p.aoSair == 1 && w->impl()->exitCode() != 0);
++    if (manter && !w->impl()->terminou())
++    {
++        w->impl()->marcarTerminado();
++        w->impl()->showMessage(QStringLiteral("\r\n[Processo concluído]\r\n"));
++        return;
++    }
+     splitCollapse(w);
+ }
+ 

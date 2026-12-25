@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Início da sessão: o mapeador de atalhos por aplicativo do keyd (keyd-application-mapper). Com o Terminal em foco,
+# ⌘T ⌘N ⌘W ⌘D ⌘K ⌘F… viram as teclas do Terminal e o Control físico continua indo para o shell (app.conf,
+# seção [macbook-terminal]). Precisa do usuário no grupo keyd (o soquete /var/run/keyd.socket é root:keyd 660).
+#
+# O mapeador sabe a janela ativa por um script que ele injeta no KWin. Se o KWin for trocado (kwin_x11 --replace:
+# macbook-visual, ajustes de efeitos), o script some e os atalhos por app param em silêncio. Por isso este
+# programa fica vigiando: KWin novo → mapeador novo.
+#   macbook-terminal-atalhos              vigia (não faz nada se outro vigia já roda)
+#   macbook-terminal-atalhos --reiniciar  troca o mapeador e o vigia que estiverem rodando (o instalador usa)
+id -nG | tr ' ' '\n' | grep -qx keyd || exit 0
+command -v keyd-application-mapper >/dev/null || exit 0
+[ -f "$HOME/.config/keyd/app.conf" ] || exit 0
+EU=$(id -u)
+mapeadores(){ pgrep -u "$EU" -f '^/usr/bin/python3 [^ ]*keyd-application-mapper' || true; }
+PID=${XDG_RUNTIME_DIR:-/tmp}/pomar-terminal-atalhos.pid
+if [ "${1:-}" = --reiniciar ] && [ -f "$PID" ]; then kill "$(cat "$PID")" 2>/dev/null; fi
+exec 9>"$PID.lock"
+flock -w "$([ "${1:-}" = --reiniciar ] && echo 12 || echo 0)" 9 || exit 0    # um vigia só
+echo $$ > "$PID"
+kwin(){ pgrep -u "$EU" -x kwin_x11 | head -1; }
+filho=
+trap '[ -n "$filho" ] && kill "$filho" 2>/dev/null; exit 0' TERM INT
+while :; do
+  m=$(mapeadores); [ -z "$m" ] || { kill $m 2>/dev/null; sleep 1; }    # um só (o mapeador trava num lock)
+  k=$(kwin)
+  keyd-application-mapper 9>&- & filho=$!
+  while kill -0 "$filho" 2>/dev/null; do
+    sleep 5
+    n=$(kwin)
+    if [ -n "$n" ] && [ "$n" != "$k" ]; then sleep 3; kill "$filho" 2>/dev/null; break; fi
+  done
+  wait "$filho" 2>/dev/null
+  sleep 2
+done
