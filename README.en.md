@@ -6,6 +6,8 @@ The Mac Terminal: profiles, tabs, split pane and the usual shortcuts, with ⌃C 
 
 Part of **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, which brings the Mac way of working to any computer running Ubuntu 24.04, especially old Macs. Development happens in `pomar-os`; this repository is a copy synced on every release, for anyone who wants to study or reuse just this program. The interface is in Brazilian Portuguese (in Pomar OS this app is called **Terminal**).
 
+![Terminal](https://raw.githubusercontent.com/Pomar-OS/pomar-os/main/docs/imagens/terminal.webp)
+
 ## What it does
 
 - A fork of QTerminal 1.4.0 (LXQt, GPL-2.0+), built during installation with Pomar's patches

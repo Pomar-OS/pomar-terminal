@@ -6,6 +6,8 @@ O Terminal do Mac: perfis, abas, painel dividido e os atalhos de sempre, com o �
 
 Faz parte do **[Pomar OS](https://github.com/Pomar-OS/pomar-os)**, que dá o jeito do Mac a qualquer computador com Ubuntu 24.04, principalmente aos Macs antigos. O desenvolvimento acontece no `pomar-os`; este repositório é uma cópia sincronizada a cada versão, para quem quer estudar ou reaproveitar só este programa.
 
+![Terminal](https://raw.githubusercontent.com/Pomar-OS/pomar-os/main/docs/imagens/terminal.webp)
+
 ## O que faz
 
 - Fork do QTerminal 1.4.0 (LXQt, GPL-2.0+), compilado na instalação com os patches do Pomar
